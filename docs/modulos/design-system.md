@@ -26,8 +26,7 @@ Ficheros: `src/app/globals.css`, `src/components/ui/**`, `components.json`,
 
 > **Nunca un hex inline en un componente.**
 
-**No hay linter que lo detecte.** La regla depende de la revisión humana; añadir
-la regla de lint está registrado como pendiente.
+`npm run lint` detecta los colores literales (valores arbitrarios de Tailwind como `bg-[#…]`, atributos `fill`/`stroke` de SVG y estilos en línea) desde el 2026-12-10 (`eslint.config.mjs`).
 
 ## Colores: lo esencial
 

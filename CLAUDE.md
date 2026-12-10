@@ -55,7 +55,7 @@ completa y flujo de trabajo en [`.claude/README.md`](.claude/README.md).
 | Reenviar un refresh token ya consumido | Rotación condicional (R-21): `401 REFRESH_TOKEN_REUSED` y sesión cerrada. Toda rotación pasa por `refreshOnce()` y el lock entre pestañas |
 | Copiar límites de formulario "a ojo" | Deben ser los del DTO del backend |
 | No mapear `details` de `VALIDATION_ERROR` | Es lo que hizo invisible R-02 |
-| Hex inline | Rompe el design system y **no hay linter que lo detecte** |
+| Hex inline | Rompe el design system. `npm run lint` lo detecta (valores arbitrarios, `fill`/`stroke`, estilos en línea), pero no detecta un token mal elegido |
 | `NEXT_PUBLIC_API_URL` desde un Server Component | Es una URL de navegador; en el servidor usa `API_URL` (→ R-40) |
 | Duplicar la máquina de estados | `order-status.ts` es un espejo, no la autoridad; si cambias un helper, cambia `order-status.test.ts` |
 | Gatear una ruta de `/admin` sin entrada en la barra lateral | El layout la trataría como `ADMIN`; añádela a `HIDDEN_SECTIONS` con el rol del `@Roles(...)` del backend |

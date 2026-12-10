@@ -14,8 +14,7 @@ código** y qué reglas hay que respetar al escribir componentes.
 Los tokens viven en `src/app/globals.css` como CSS variables, expuestas a
 Tailwind 4 con `@theme inline`.
 
-**No hay linter que detecte una violación.** La regla depende de la revisión
-humana, y está registrado como pendiente añadir la regla de lint.
+`npm run lint` detecta los colores literales (valores arbitrarios de Tailwind como `bg-[#…]`, atributos `fill`/`stroke` de SVG y estilos en línea) desde el 2026-12-10 (`eslint.config.mjs`). El lint no detecta un token mal elegido: eso sigue dependiendo de la revisión.
 
 ## 2. Colores
 

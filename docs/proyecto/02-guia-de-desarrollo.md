@@ -177,7 +177,7 @@ Cada pantalla define:
 | Copiar los límites del formulario "a ojo" | Deben ser los del DTO del backend |
 | Asumir que un listado de la UI muestra todo | La API pagina todos los listados con `meta.nextCursor` (R-06/R-45); la UI solo carga más páginas en `/orders` y `/trips` |
 | Usar `NEXT_PUBLIC_API_URL` desde un Server Component | Es una URL de navegador; en el servidor usa `API_URL` (→ R-40) |
-| Hex inline "solo esta vez" | Rompe el design system y no hay linter que lo detecte |
+| Hex inline "solo esta vez" | Rompe el design system; `npm run lint` lo rechaza |
 | Duplicar la lógica de estados | La autoridad es el backend; `order-status.ts` es un espejo |
 
 ## 7. Antes de decir "listo"

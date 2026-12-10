@@ -4,7 +4,7 @@ description: >
   Tokens y reglas del design system tal como viven en el código: colores,
   tipografía, radios, elevación, layout y componentes base. Consúltalo antes de
   escribir una sola clase de estilo. La regla dura del proyecto es que NUNCA
-  hay un hex inline, y no existe linter que lo detecte.
+  hay un hex inline; npm run lint lo detecta desde el 2026-12-10.
 ---
 
 # Tokens del design system
@@ -20,8 +20,7 @@ Los tokens viven en `src/app/globals.css` como CSS variables, expuestas a Tailwi
 
 > **Nunca un hex inline en un componente.**
 
-**No hay linter que lo detecte.** Depende enteramente de quien escribe y de quien
-revisa.
+`npm run lint` detecta los colores literales (valores arbitrarios de Tailwind como `bg-[#…]`, atributos `fill`/`stroke` de SVG y estilos en línea) desde el 2026-12-10 (`eslint.config.mjs`, regla `no-restricted-syntax`). El lint no juzga si el token es el adecuado: eso sigue siendo cosa de quien escribe y de quien revisa.
 
 ## Colores
 

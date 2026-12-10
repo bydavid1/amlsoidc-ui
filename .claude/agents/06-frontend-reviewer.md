@@ -86,7 +86,7 @@ que va a fallar para el usuario** y lo que rompe una regla del proyecto.
 
 ## 6. Design system
 
-- [ ] ¿**Algún hex inline**? No hay linter que lo detecte.
+- [ ] ¿**Algún hex inline**? `npm run lint` lo detecta; revisa además que los tokens sean los correctos.
 - [ ] ¿Titulares con `display-*` / `title-*`, o con `text-*` a mano?
 - [ ] ¿Cifras con `number-display`?
 - [ ] ¿Radios correctos: CTAs pill, cards 24px, inputs 12px?

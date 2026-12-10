@@ -32,8 +32,7 @@ Todos los tokens salen de las CSS variables de `globals.css`, derivadas de
 *Por qué:* un solo color de acción y una sola escala de radios es lo que hace que
 la app se sienta como un producto y no como una suma de pantallas.
 
-*Reserva:* **no hay linter que detecte un hex inline.** La regla depende de la
-revisión humana.
+*Reserva:* el lint detecta colores literales desde el 2026-12-10 (`eslint.config.mjs`), pero no si el token elegido es el correcto (por ejemplo, un semántico usado de fondo). Eso sigue dependiendo de la revisión.
 
 ## FE-03 · `features/` espeja los módulos del backend
 

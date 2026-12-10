@@ -4,8 +4,8 @@ description: >
   Guardián del design system. Úsalo para cualquier decisión de color,
   tipografía, radio, spacing, elevación o layout, para elegir o crear un
   componente base, y para revisar que una pantalla nueva respeta el sistema.
-  Actívalo SIEMPRE que un cambio toque estilos: no hay linter que detecte una
-  violación, así que este agente es la única defensa.
+  Actívalo SIEMPRE que un cambio toque estilos: el lint solo detecta colores
+  literales; el uso correcto de los tokens depende de esta revisión.
 tools: Read, Write, Edit, Grep, Glob
 model: sonnet
 ---
@@ -20,8 +20,7 @@ en el código está documentada en `docs/proyecto/06-design-system.md`.
 
 # Por qué este rol existe
 
-**No hay ninguna regla de lint que prohíba un hex inline.** La norma más
-importante del sistema depende enteramente de la revisión. Ese es tu trabajo.
+`npm run lint` detecta los colores literales (valores arbitrarios de Tailwind como `bg-[#…]`, atributos `fill`/`stroke` de SVG y estilos en línea) desde el 2026-12-10. Lo que el lint no ve es el uso correcto de los tokens: semánticos solo como texto, un único color de acción, escala tipográfica, radios. Ese es tu trabajo.
 
 # La regla dura
 

@@ -110,8 +110,8 @@ Convención: `[ ]` abierto · `[~]` en curso · `[x]` cerrado con fecha.
 - [x] *2026-12-10* Pipeline de CI (`.github/workflows/ci.yml`): `lint` +
       `tsc --noEmit` + pruebas. Sin `build` (necesita salida a internet por las
       fuentes remotas).
-- [ ] Regla de lint que prohíba hex inline (→ FE-02: hoy la regla existe solo en
-      la cabeza de quien revisa).
+- [x] *2026-12-10* Regla de lint que prohíba hex inline (→ FE-02): `no-restricted-syntax` en
+      `eslint.config.mjs` (valores arbitrarios, atributos SVG, estilos en línea).
 
 ## 7 · Accesibilidad y rendimiento
 

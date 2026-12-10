@@ -33,7 +33,7 @@ frontend se hacía sin el contexto que el backend tenía documentado.
 |--------|----------------------|
 | `frontend-lead` | Se construían pantallas contra endpoints sin verificar y sobre reglas de negocio no confirmadas |
 | `nextjs-developer` | Las convenciones del proyecto (Zod en la frontera, cuatro estados, mapeo de errores) estaban solo en la cabeza de quien las escribió |
-| `design-system-guardian` | **No hay linter que detecte un hex inline.** La regla más importante del sistema no tenía guardián |
+| `design-system-guardian` | El lint detecta colores literales (2026-12-10); el uso correcto de los tokens sigue necesitando revisión |
 | `api-contract-sync` | R-02 (el registro caído hasta 2026-12-10) fue exactamente una divergencia de contrato que nadie estaba vigilando |
 | `ux-a11y-reviewer` | Hay flujos que bloquean al usuario sin decirle por qué, y cero auditoría de accesibilidad |
 | `frontend-reviewer` | Solo hay pruebas unitarias; para componentes y flujos, la revisión es la única red de seguridad |

@@ -45,7 +45,7 @@ tres componentes más abajo con un `undefined`.
 ### 4. Nunca un hex inline
 
 Todo color, tipografía, radio y spacing sale de los tokens de `globals.css`.
-**No hay linter que lo detecte**, así que depende de ti.
+`npm run lint` detecta los colores literales (valores arbitrarios de Tailwind como `bg-[#…]`, atributos `fill`/`stroke` de SVG y estilos en línea) desde el 2026-12-10; un token mal elegido (un semántico de fondo, un segundo color de acción) sigue dependiendo de ti.
 
 ### 5. Cuatro estados por pantalla
 
