@@ -75,7 +75,7 @@ features/<modulo>/
 ### Hooks de consulta
 
 ```ts
-// listado con cursor real (solo /orders y /trips)
+// listado con cursor real (meta.nextCursor); hoy solo /orders y /trips en la UI
 useInfiniteQuery({
   queryKey: ["orders", "list", { status: status ?? "ALL" }],
   queryFn: ({ pageParam }) => ordersApi.list({ limit: 10, cursor: pageParam ?? undefined, status }),
@@ -128,7 +128,8 @@ if (error.code === "VALIDATION_ERROR") {
 ```
 
 **No limitar el mapeo a dos campos concretos.** Hacerlo es lo que dejó invisible
-el fallo total del registro (R-02).
+el fallo total del registro (R-02). Los objetos anidados llegan como
+`field: "identityDocument"` con `errors` vacío.
 
 # Cuándo detenerte y preguntar
 

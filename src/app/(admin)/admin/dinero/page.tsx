@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { OrderStatus } from "@/components/status/order-status";
 import { OrderStatusBadge } from "@/components/status/order-status-badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -13,7 +14,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminOrders } from "@/features/admin/api";
 
-const STATUSES = [
+const STATUSES: ("ALL" | OrderStatus)[] = [
   "ALL",
   "PENDING_ASSIGNMENT",
   "ASSIGNED",
@@ -24,6 +25,7 @@ const STATUSES = [
   "COMPLETED",
   "DISPUTED",
   "CANCELLED",
+  "EXPIRED",
 ];
 
 function flowLabel(flowType: string): string {
@@ -35,7 +37,7 @@ function flowLabel(flowType: string): string {
 
 /** La tabla que nos dice a NOSOTROS: precio + viajero + comisión + total. */
 export default function AdminMoneyPage() {
-  const [status, setStatus] = useState("ALL");
+  const [status, setStatus] = useState<"ALL" | OrderStatus>("ALL");
   const orders = useAdminOrders(status === "ALL" ? undefined : status);
 
   const rows = orders.data ?? [];
@@ -52,7 +54,7 @@ export default function AdminMoneyPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="display-sm text-ink">Dinero</h1>
-        <Select value={status} onValueChange={setStatus}>
+        <Select value={status} onValueChange={(v) => setStatus(v as "ALL" | OrderStatus)}>
           <SelectTrigger className="h-11 w-56 rounded-full bg-background">
             <SelectValue />
           </SelectTrigger>

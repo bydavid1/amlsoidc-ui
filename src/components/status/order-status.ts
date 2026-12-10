@@ -40,7 +40,7 @@ const STATUS_UI: Record<string, { label: string; tone: Tone }> = {
   CANCELLED: { label: "Cancelado", tone: "danger" },
   EXPIRED: { label: "Expirado", tone: "danger" },
   // sub-flujo (nivel 2) — aparece como displayStatus durante SOURCING
-  AWAITING_PURCHASE: { label: "Esperando tu compra", tone: "progress" },
+  AWAITING_PURCHASE: { label: "Compra pendiente", tone: "progress" },
   PURCHASED: { label: "Producto comprado", tone: "progress" },
   TRACKING_REGISTERED: { label: "Tracking registrado", tone: "progress" },
   RECEIVED_BY_TRAVELER: { label: "En manos del viajero", tone: "progress" },
@@ -111,12 +111,6 @@ export function happyPathIndex(
 export const buyerActions = {
   canCancel(status: OrderStatus, fulfillmentStatus: string | null): boolean {
     if (status === "PENDING_ASSIGNMENT") return true;
-    return (
-      (status === "ASSIGNED" || status === "SOURCING") &&
-      fulfillmentStatus === "AWAITING_PURCHASE"
-    );
-  },
-  canConfirmPurchase(status: OrderStatus, fulfillmentStatus: string | null): boolean {
     return (
       (status === "ASSIGNED" || status === "SOURCING") &&
       fulfillmentStatus === "AWAITING_PURCHASE"

@@ -2,7 +2,7 @@
 
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import { ArrowLeft, ExternalLink, MapPin, Star, UserRound } from "lucide-react";
+import { ArrowLeft, ExternalLink, Star, UserRound } from "lucide-react";
 import Link from "next/link";
 import { SupportButton } from "@/components/layout/support-button";
 import { OrderStatusBadge } from "@/components/status/order-status-badge";
@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ReportIssueDialog } from "@/features/incidents/report-issue-dialog";
 import { PaymentCard } from "@/features/payments/components/payment-card";
 import { RatingDialog } from "@/features/ratings/rating-dialog";
-import { useCancelOrder, useConfirmDelivery, useConfirmPurchase, useOrder } from "../hooks";
+import { useCancelOrder, useConfirmDelivery, useOrder } from "../hooks";
 
 const ACTIVE_STATUSES = new Set([
   "PENDING_ASSIGNMENT",
@@ -28,7 +28,6 @@ const ACTIVE_STATUSES = new Set([
 
 export function OrderDetail({ orderId }: { orderId: string }) {
   const query = useOrder(orderId, { poll: true });
-  const confirmPurchase = useConfirmPurchase();
   const confirmDelivery = useConfirmDelivery();
   const cancelOrder = useCancelOrder();
 
@@ -45,9 +44,9 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   if (query.isError || !query.data) {
     return (
       <div className="space-y-4 py-12 text-center">
-        <p className="body-md text-semantic-down">No encontramos este pedido.</p>
+        <p className="body-md text-semantic-down">Pedido no encontrado.</p>
         <Button asChild variant="secondary" className="rounded-full">
-          <Link href="/comprar">Volver a mis pedidos</Link>
+          <Link href="/comprar">Volver a pedidos</Link>
         </Button>
       </div>
     );
@@ -55,8 +54,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
 
   const order = query.data;
   const status = order.status as OrderStatus;
-  const busy =
-    confirmPurchase.isPending || confirmDelivery.isPending || cancelOrder.isPending;
+  const busy = confirmDelivery.isPending || cancelOrder.isPending;
 
   return (
     <div className="space-y-8">
@@ -73,7 +71,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
         </div>
         {ACTIVE_STATUSES.has(status) && (
           <p className="caption text-muted-foreground">
-            Se actualiza automáticamente cada 30 segundos.
+            Actualización automática cada 30 segundos.
           </p>
         )}
       </div>
@@ -87,7 +85,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
 
       <PaymentCard orderId={order.id} orderStatus={status} />
 
-      {/* percepción estilo Uber: el viajero como protagonista, SIN contacto */}
+      {/* viajero asignado: datos públicos y reputación, SIN contacto */}
       {order.traveler && (
         <Card className="rounded-[24px] border-primary/25 bg-primary/5 shadow-none">
           <CardContent className="flex flex-wrap items-center justify-between gap-4 px-8 py-6">
@@ -97,7 +95,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
               </span>
               <div>
                 <p className="title-md text-ink">
-                  {order.traveler.firstName ?? "Tu viajero"} lleva tu pedido
+                  Viajero asignado: {order.traveler.firstName ?? "sin nombre registrado"}
                 </p>
                 <p className="body-sm text-body-text">
                   <Star className="mr-1 inline size-3.5 fill-accent-yellow text-accent-yellow" />
@@ -117,55 +115,24 @@ export function OrderDetail({ orderId }: { orderId: string }) {
         </Card>
       )}
 
-      {/* dirección de envío ANÓNIMA (modelo hub: sin datos del viajero) */}
-      {order.receivingAddress &&
-        (status === "ASSIGNED" || status === "SOURCING") && (
-          <Card className="rounded-[24px] border-hairline shadow-none">
-            <CardContent className="flex items-start gap-4 px-8 py-6">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-surface-strong">
-                <MapPin className="size-5 text-primary" />
-              </span>
-              <div>
-                <p className="title-sm text-ink">Envía tu producto a esta dirección</p>
-                <p className="number-display !text-[15px] mt-1 text-ink">
-                  {order.receivingAddress}
-                </p>
-                <p className="caption mt-1 text-muted-foreground">
-                  Es la dirección de recepción en {order.status === "ASSIGNED" ? "EE.UU." : "origen"}.
-                  Al llegar a El Salvador, Bringo te lo entrega.
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
       {/* acciones disponibles SEGÚN el estado real (la máquina vive en el backend) */}
       <div className="flex flex-wrap gap-3">
-        {buyerActions.canConfirmPurchase(status, order.fulfillmentStatus) && (
-          <Button
-            className="h-12 rounded-full px-6 font-semibold"
-            disabled={busy}
-            onClick={() => confirmPurchase.mutate(order.id)}
-          >
-            Ya compré el producto
-          </Button>
-        )}
         {buyerActions.canConfirmDelivery(status) && (
           <Button
             className="h-12 rounded-full px-6 font-semibold"
             disabled={busy}
             onClick={() => confirmDelivery.mutate(order.id)}
           >
-            Confirmar que lo recibí
+            Confirmar recepción
           </Button>
         )}
         {buyerActions.canRate(status) && (
           <RatingDialog
             orderId={order.id}
-            title="Califica tu experiencia"
+            title="Calificar pedido"
             trigger={
               <Button className="h-12 rounded-full px-6 font-semibold">
-                Calificar mi experiencia
+                Calificar pedido
               </Button>
             }
           />
@@ -237,7 +204,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
               </div>
               {order.neededBy && (
                 <div className="flex items-baseline justify-between gap-4">
-                  <dt className="body-sm text-body-text">Lo necesita antes de</dt>
+                  <dt className="body-sm text-body-text">Fecha límite</dt>
                   <dd className="number-display !text-[14px] text-ink">
                     {format(new Date(order.neededBy), "d 'de' MMMM yyyy", { locale: es })}
                   </dd>

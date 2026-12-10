@@ -29,11 +29,11 @@ import {
 } from "../hooks";
 
 const WAIT_COPY: Record<string, string> = {
-  "wait-purchase": "Esperando que el comprador compre el producto…",
-  "wait-payment": "Esperando que el comprador pague el servicio antes de que compres…",
-  "wait-tracking": "Bringo ya compró tu encargo — esperando que registren el número de guía…",
-  "wait-buyer-confirmation": "Bringo tiene tu paquete — esperando la entrega final…",
-  done: "Entregado — ¡buen trabajo!",
+  "wait-purchase": "Compra pendiente por parte de Operaciones.",
+  "wait-payment": "Pago del comprador pendiente. La compra se habilita al confirmarse el pago.",
+  "wait-tracking": "Compra registrada por Operaciones. Número de guía pendiente.",
+  "wait-buyer-confirmation": "Paquete recibido en el punto de entrega. Entrega final pendiente.",
+  done: "Entregado.",
 };
 
 /** Modelo hub: el traveler registra dónde recibirá el producto en origen. */
@@ -51,10 +51,10 @@ function SetAddressDialog({ assignment }: { assignment: Assignment }) {
       </DialogTrigger>
       <DialogContent className="rounded-[24px] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="title-lg text-ink">¿Dónde recibirás el producto?</DialogTitle>
+          <DialogTitle className="title-lg text-ink">Dirección de recepción</DialogTitle>
           <DialogDescription className="body-md text-body-text">
-            El comprador enviará su compra a esta dirección. Solo verá la
-            dirección — nunca tu nombre completo ni tu teléfono.
+            Dirección en origen donde recibirás el producto. Solo es visible para
+            Operaciones; el comprador no tiene acceso a ella.
           </DialogDescription>
         </DialogHeader>
         <Textarea
@@ -114,7 +114,7 @@ export function EngagementCard({ assignment }: { assignment: Assignment }) {
             />
             {sizeUi && <span className="caption text-muted-foreground">{sizeUi.label}</span>}
             {assignment.servicePaid && (
-              <span className="caption-strong uppercase text-semantic-up">Servicio pagado ✓</span>
+              <span className="caption-strong uppercase text-semantic-up">Pedido pagado</span>
             )}
           </div>
         </div>
@@ -125,7 +125,7 @@ export function EngagementCard({ assignment }: { assignment: Assignment }) {
               disabled={busy}
               onClick={() => confirmPurchase.mutate(assignment.id)}
             >
-              Ya compré el producto
+              Confirmar compra
             </Button>
           )}
           {next.kind === "confirm-direct-delivery" && (
@@ -134,7 +134,7 @@ export function EngagementCard({ assignment }: { assignment: Assignment }) {
               disabled={busy}
               onClick={() => confirmDirectDelivery.mutate(assignment.id)}
             >
-              Ya lo entregué al comprador
+              Confirmar entrega
             </Button>
           )}
           {next.kind === "mark-received" && (
@@ -143,7 +143,7 @@ export function EngagementCard({ assignment }: { assignment: Assignment }) {
               disabled={busy}
               onClick={() => markReceived.mutate(assignment.id)}
             >
-              Recibí el paquete
+              Marcar como recibido
             </Button>
           )}
           {next.kind === "mark-in-transit" && (
@@ -152,7 +152,7 @@ export function EngagementCard({ assignment }: { assignment: Assignment }) {
               disabled={busy}
               onClick={() => markInTransit.mutate(assignment.id)}
             >
-              Inicio mi viaje
+              Marcar en tránsito
             </Button>
           )}
           {next.kind === "set-address" && <SetAddressDialog assignment={assignment} />}
@@ -167,7 +167,7 @@ export function EngagementCard({ assignment }: { assignment: Assignment }) {
                 </p>
               )}
               <p className="caption text-muted-foreground">
-                Nosotros confirmamos la recepción y tu pago queda liberado.
+                Operaciones confirma la recepción y libera el pago.
               </p>
             </div>
           )}

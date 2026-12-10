@@ -38,8 +38,10 @@ Contrato con la API:
 | Temas | next-themes | 0.4 |
 | Fechas | date-fns | 4 |
 
-**No hay infraestructura de pruebas**: ni Jest, ni Vitest, ni Playwright, ni
-Testing Library. Ningún script de test en `package.json`.
+| Pruebas unitarias | Vitest | 3 |
+
+Solo pruebas unitarias de funciones puras (`npm test`); no hay Testing Library
+ni e2e.
 
 ## Las cinco decisiones que explican la estructura
 
@@ -104,8 +106,8 @@ dos refresh concurrentes con el mismo token matan la sesión.
 Riesgo aceptado y documentado: el refresh en `localStorage` es accesible a XSS.
 Mitigación: rotación + detección de reuso en el backend.
 
-Hueco conocido: el *single-flight* es **por pestaña**. Dos pestañas abiertas
-pueden rotar el mismo token y matar la sesión (→ R-07).
+Entre pestañas, la rotación se serializa con la Web Locks API y el token nuevo
+se difunde por `BroadcastChannel` (→ R-07, resuelto 2026-12-10).
 
 ## Server Components vs Client Components
 
@@ -114,9 +116,8 @@ interacción** (formularios, mutaciones, polling).
 
 En la práctica la mayor parte de la app es cliente, porque toda pantalla
 autenticada depende del token que vive en memoria del navegador. Solo la landing
-es realmente de servidor — y ahí hay un problema: hace `fetch` a
-`NEXT_PUBLIC_API_URL`, una URL pensada para el navegador, desde el servidor
-(→ R-40).
+es realmente de servidor, y consulta la API con `API_URL`, la URL vista desde el
+servidor (→ R-40).
 
 ## Sin websockets: polling
 
@@ -136,11 +137,7 @@ constante.
 
 ## Qué NO está aquí
 
-- **Pantalla de KYC del viajero.** El backend acepta expedientes; la UI no tiene
-  forma de crear uno. Es el hueco funcional más grande.
-- **Registro funcional.** El formulario no envía el documento de identidad que la
-  API exige, así que **el registro falla siempre** (→ R-02).
-- **Pruebas.** Ninguna.
+- **Pruebas de componentes y e2e.** Solo hay pruebas unitarias.
 - **Internacionalización.** Todo el texto está en español, en el código.
 - **Accesibilidad revisada.** Se hereda lo que traen Radix y shadcn; no hay
   auditoría.

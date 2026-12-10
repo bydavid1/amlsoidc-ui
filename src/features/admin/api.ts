@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { z } from "zod";
 import { apiGet, apiPost, apiPut } from "@/lib/api/client";
+import { OrderStatus } from "@/components/status/order-status";
 import { ApiError } from "@/lib/api/types";
 
 // ---------- schemas ----------
@@ -266,7 +267,8 @@ export function useAdminModerationSummary(enabled: boolean) {
   });
 }
 
-export function useAdminOrders(status?: string) {
+/** `status` tipado con el enum del backbone: la API responde 400 ante un valor fuera del enum (R-15). */
+export function useAdminOrders(status?: OrderStatus) {
   return useQuery({
     queryKey: ["admin", "orders", status ?? "ALL"],
     queryFn: async () =>
@@ -280,24 +282,8 @@ export function useAdminOrders(status?: string) {
 export function useAdminOrder(orderId: string) {
   return useQuery({
     queryKey: ["admin", "orders", "detail", orderId],
-    queryFn: async () => {
-      try {
-        return adminOrderDetailSchema.parse(await apiGet(`/admin/orders/${orderId}`));
-      } catch (error) {
-        // Compatibilidad: si el backend aún no expone /admin/orders/:id,
-        // usamos el listado para mostrar al menos el detalle operativo básico.
-        if (error instanceof ApiError && error.status === 404) {
-          const rows = z
-            .array(adminOrderSchema)
-            .parse(await apiGet("/admin/orders", { limit: 200 }));
-          const row = rows.find((candidate) => candidate.id === orderId);
-          if (row) {
-            return { ...row, timeline: [] };
-          }
-        }
-        throw error;
-      }
-    },
+    queryFn: async () =>
+      adminOrderDetailSchema.parse(await apiGet(`/admin/orders/${orderId}`)),
     enabled: Boolean(orderId),
     refetchInterval: 30_000,
   });
@@ -333,17 +319,27 @@ export function useDisputes(status?: string) {
   });
 }
 
-export function useAdminUsers(
-  q: string,
-  document?: { countryIso2?: string; type?: IdentityDocumentType; number?: string },
-) {
+/** Documento completo para búsquedas exactas (la API calcula el fingerprint). */
+export interface DocumentQuery {
+  countryIso2: string;
+  type: IdentityDocumentType;
+  number: string;
+}
+
+/**
+ * Búsqueda de usuarios. Con documento, el número viaja en el CUERPO de un POST
+ * y nunca en la query string, que acaba en logs y en el historial (R-19).
+ */
+export function useAdminUsers(q: string, document?: DocumentQuery) {
   return useQuery({
-    queryKey: ["admin", "users", q, document],
+    queryKey: ["admin", "users", q, document ?? null],
     queryFn: async () =>
       z
         .array(adminUserSchema)
         .parse(
-          await apiGet("/admin/users", { limit: 50, ...(q ? { q } : {}), ...(document ?? {}) }),
+          document
+            ? await apiPost("/admin/users/search-by-document", { document })
+            : await apiGet("/admin/users", { limit: 50, ...(q ? { q } : {}) }),
         ),
   });
 }
@@ -396,17 +392,18 @@ export function useKycArtifactViewUrl(caseId: string, artifactId: string, enable
   });
 }
 
-export function useBlocklist(params: {
-  countryIso2?: string;
-  type?: IdentityDocumentType;
-  number?: string;
-}) {
+/** Blocklist activa; con documento, búsqueda exacta por POST (R-19: nunca en la URL). */
+export function useBlocklist(document?: DocumentQuery) {
   return useQuery({
-    queryKey: ["admin", "identity", "blocklist", params],
+    queryKey: ["admin", "identity", "blocklist", document ?? null],
     queryFn: async () =>
       z
         .array(blocklistEntrySchema)
-        .parse(await apiGet("/admin/identity/blocklist", { limit: 50, ...params })),
+        .parse(
+          document
+            ? await apiPost("/admin/identity/blocklist/search", { document })
+            : await apiGet("/admin/identity/blocklist", { limit: 50 }),
+        ),
   });
 }
 
@@ -427,18 +424,38 @@ function adminMutation<TVars>(
   fn: (vars: TVars) => Promise<unknown>,
   successMessage: string,
   invalidate: string[][],
+  errorMessages: Record<string, string> = {},
 ) {
   return function useAdminMutation() {
     const queryClient = useQueryClient();
+    const refresh = () => {
+      for (const key of invalidate) {
+        void queryClient.invalidateQueries({ queryKey: key });
+      }
+    };
     return useMutation({
       mutationFn: fn,
       onSuccess: () => {
         toast.success(successMessage);
-        for (const key of invalidate) {
-          void queryClient.invalidateQueries({ queryKey: key });
-        }
+        refresh();
       },
-      onError: () => toast.error("No pudimos completar la acción."),
+      onError: (error) => {
+        if (error instanceof ApiError) {
+          const message = errorMessages[error.code];
+          if (message) {
+            toast.error(message);
+            refresh();
+            return;
+          }
+          // 409: el registro cambió de estado (otra persona actuó); no es un bug
+          if (error.status === 409) {
+            toast.error("El registro cambió de estado. Se actualizó la información.");
+            refresh();
+            return;
+          }
+        }
+        toast.error("No se pudo completar la acción.");
+      },
     });
   };
 }
@@ -548,6 +565,12 @@ export const useDecideKycCase = adminMutation(
     }),
   "Decisión KYC registrada.",
   [["admin", "kyc"]],
+  {
+    // R-18: un expediente APPROVED o REJECTED no admite una nueva decisión
+    KYC_CASE_ALREADY_RESOLVED: "El expediente ya tiene una decisión final.",
+    KYC_ARTIFACTS_REQUIRED: "El expediente no tiene documento y selfie; no se puede aprobar.",
+    REASON_REQUIRED: "El motivo debe tener entre 5 y 500 caracteres.",
+  },
 );
 
 export const useBlockDocument = adminMutation(

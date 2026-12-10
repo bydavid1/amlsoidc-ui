@@ -4,6 +4,7 @@ Bandeja de notificaciones y la **narrativa** del producto. Espejo del módulo
 `notifications` del backend.
 
 Ficheros: `src/features/notifications/api.ts`,
+`src/features/notifications/describe.ts` (+ `describe.test.ts`),
 `src/app/(app)/notificaciones/`, y la campana de
 `src/components/layout/app-shell.tsx`.
 
@@ -13,7 +14,7 @@ Ficheros: `src/features/notifications/api.ts`,
 
 | Método | Ruta | Nota |
 |--------|------|------|
-| GET | `/notifications?limit=50&unreadOnly=` | **Sin cursor real** (→ R-06) |
+| GET | `/notifications?limit=50&unreadOnly=` | Cursor real (`meta.nextCursor`) desde el 2026-12-10; la UI pide solo la primera página |
 | POST | `/notifications/:id/read` | El backend filtra por `userId`: imposible marcar la de otro |
 
 ## Hooks
@@ -28,45 +29,43 @@ Ficheros: `src/features/notifications/api.ts`,
 endpoint de conteo. Es la decisión correcta: una consulta menos y el número
 siempre coherente con la lista.
 
-## `describeNotification`: la narrativa
+## `describeNotification`
 
-La pieza más interesante de esta feature. Traduce `(type, payload)` a
-`{ text, href }`, y el texto está escrito para que **el viajero sea el
-protagonista**:
+Traduce `(type, payload)` a `{ text, href }`. Vive en `describe.ts`, sin
+dependencias de React, y `api.ts` la reexporta. Texto funcional, sin tono
+conversacional (actualizado 2026-12-10):
 
-| Estado | Con nombre del viajero |
-|--------|------------------------|
-| `TRAVELER_ASSIGNED` | "¡Carlos aceptó llevar tu pedido!" |
-| `SOURCING` | "Carlos está gestionando tu pedido." |
-| `fulfillment:RECEIVED_BY_TRAVELER` | "Carlos ya tiene tu paquete." |
-| `IN_TRANSIT` | "Carlos va en camino a El Salvador." |
-| `READY_FOR_DELIVERY` | "Tu paquete llegó — te lo entregamos." |
-| Cualquier otro | "Tu pedido cambió a: {etiqueta}." |
+| Evento | Texto | Destino |
+|--------|-------|---------|
+| `TRAVELER_ASSIGNED` | "Viajero asignado al pedido: {nombre}." / sin nombre: "Viajero asignado al pedido." | Detalle del pedido |
+| `ORDER_STATUS_CHANGED` → `SOURCING` | "Compra del producto en gestión." | Detalle del pedido |
+| → `fulfillment:RECEIVED_BY_TRAVELER` | "Paquete recibido por el viajero." | Detalle del pedido |
+| → `IN_TRANSIT` | "Pedido en tránsito hacia el país de destino." | Detalle del pedido |
+| → `READY_FOR_DELIVERY` | "Pedido listo para entrega." | Detalle del pedido |
+| → `EXPIRED` | "Pedido expirado: la fecha límite pasó sin viajero asignado." (R-35, expiración horaria) | Detalle del pedido |
+| → otro estado | "Estado del pedido actualizado: {etiqueta}." | Detalle del pedido |
+| `ASSIGNMENT_CANCELLED` (al viajero; payload `{ orderId, assignmentId, productName }`) | "Asignación cancelada: {producto}." | `/viajar/encargos` |
+| Tipo desconocido | "Notificación nueva." | `/notificaciones` |
 
-Sin nombre disponible, cae a la versión impersonal. Y siempre devuelve un `href`
-al detalle del pedido, así que la notificación es accionable.
+Antes, `IN_TRANSIT` decía "va en camino a El Salvador" con el país cableado; se
+retiró. Cubierta por `describe.test.ts` (8 casos).
 
-Es lo que convierte una lista de cambios de estado en una historia. Merece
-mantenerse con cuidado: **el texto es parte del producto, no un detalle técnico.**
-
-Nota: `IN_TRANSIT` dice "a El Salvador" **cableado**. Con un corredor nuevo el
-texto sería falso. Debería salir del país de destino del pedido.
+La bandeja (`/notificaciones`) cubre los cuatro estados: skeleton, vacío, error
+con **Reintentar**, y lista.
 
 ## Deuda y riesgos
 
 | Id | Sev | Qué |
 |----|-----|-----|
-| R-06 | P1 | Solo las 50 más recientes; el `cursor` se acepta y se ignora en el backend |
+| R-06 | P1 | Solo las 50 más recientes. El backend ya pagina (2026-12-10); falta "cargar más" en la UI |
 
 **Además, no cubierto por un id:**
 
-- **Solo se notifica al comprador.** El viajero no recibe nada: ni cuando el
-  comprador paga, ni cuando abre una disputa, ni cuando Operaciones registra la
-  compra. Es una limitación del backend, y es el hueco funcional más grande de
-  esta feature.
+- **El viajero solo recibe `ASSIGNMENT_CANCELLED`.** No se le notifica cuando el
+  comprador paga, cuando se abre una disputa ni cuando Operaciones registra la
+  compra. Es una limitación del backend.
 - **Nadie entrega las notificaciones.** Se persisten y se leen en la app: no hay
   correo ni push. Si el usuario no abre la aplicación, no se entera de nada.
-- `IN_TRANSIT` tiene el destino cableado ("a El Salvador").
 - No hay "marcar todas como leídas".
 - No hay agrupación ni deduplicación: cinco transiciones seguidas son cinco
   entradas.
@@ -76,16 +75,18 @@ texto sería falso. Debería salir del país de destino del pedido.
 - Sin `aria-live` en la campana ni en los toasts (→ FE-E5): un lector de pantalla
   no anuncia una notificación nueva.
 - Polling cada 30 s sin pausa en segundo plano (→ FE-E9).
-- Sin pruebas — y `describeNotification` es una función pura, fácil de probar y
-  con valor de producto.
+- `describeNotification` tiene pruebas unitarias; la bandeja y la campana no.
 
 ## Pendientes
 
-- [ ] Paginación en cuanto el backend soporte cursor (→ R-06)
-- [ ] Sacar el país de destino del pedido en lugar de cablearlo
+- [ ] Paginación con `useInfiniteQuery` (→ R-06; la API ya la soporta). Ojo:
+      `useUnreadCount` deriva de la misma consulta y tendría que sumar las páginas
+- [x] *2026-12-10* Retirar el país de destino cableado de `IN_TRANSIT`
 - [ ] "Marcar todas como leídas"
 - [ ] Agrupar notificaciones del mismo pedido
 - [ ] `aria-live` en la campana y los toasts
 - [ ] Pausar el polling en segundo plano
-- [ ] Pruebas de `describeNotification` con todos los tipos y sin nombre
-- [ ] Cuando el backend notifique al viajero, añadir sus tipos a la narrativa
+- [x] *2026-12-10* Pruebas de `describeNotification` (`describe.test.ts`)
+- [x] *2026-12-10* Tipo `ASSIGNMENT_CANCELLED` (primer tipo dirigido al viajero)
+- [x] *2026-12-10* Estado de error con reintento en `/notificaciones`
+- [ ] Añadir los tipos dirigidos al viajero que el backend vaya incorporando

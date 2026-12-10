@@ -44,17 +44,18 @@ npm run dev
 
 ### Avisos importantes antes de arrancar
 
-- **Puertos:** la API y Next pelean por el 3000 con la configuración de ejemplo.
-  Fija un `PORT` distinto en el backend (por ejemplo 3006) y ajusta
-  `NEXT_PUBLIC_API_URL` para que coincida.
+- **Puertos:** la API usa `PORT=3006` en su `.env.example` y Next el 3000.
+  `NEXT_PUBLIC_API_URL` (navegador) y `API_URL` (servidor de Next) deben apuntar
+  a la API.
 - **CORS:** añade el origen real del frontend a `CORS_ORIGINS` del backend
   (`../amlsoidc/.env`), o **todas** las peticiones fallarán por CORS con errores
   de red genéricos.
 - **`npm run build` falla sin salida a internet**, porque las fuentes se cargan
-  desde Google Fonts. Para verificar cambios: `npx tsc --noEmit && npm run lint`.
-- **El registro de usuarios está caído** (→ R-02): el formulario no envía el
-  documento de identidad que la API exige. Léelo antes de probar el flujo
-  completo.
+  desde Google Fonts. Para verificar cambios:
+  `npx tsc --noEmit && npm run lint && npm test`.
+- **Registro:** pide documento de identidad (país de emisión, tipo y número). El
+  selector de país usa `GET /countries`, así que el catálogo de países del
+  backend tiene que estar sembrado.
 
 ## Comandos
 
@@ -63,10 +64,12 @@ npm run dev        # desarrollo
 npm run build      # build de producción
 npm run start      # servir el build
 npm run lint       # eslint
-npx tsc --noEmit   # comprobación de tipos (no hay script propio)
+npm run typecheck  # tsc --noEmit
+npm test           # pruebas unitarias (Vitest)
 ```
 
-**No hay ningún script de test** ni infraestructura de pruebas (→ R-38).
+Pruebas unitarias con Vitest (`src/**/*.test.ts`); no hay e2e (→ R-38). La CI
+(`.github/workflows/ci.yml`) ejecuta lint, tipos y pruebas.
 
 ## Estructura
 

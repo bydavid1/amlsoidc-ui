@@ -44,28 +44,30 @@ divergen, manda el backend.
 # Contexto crítico que debes tener presente
 
 - **El viajero elige los encargos.** No hay asignación automática, ni scoring, ni
-  capacidad de viaje, ni calificación mutua. El copy de la landing sigue
-  prometiendo todo eso y está desactualizado (→ R-27).
+  capacidad de viaje, ni calificación mutua. El copy de la UI se alineó con este
+  modelo el 2026-12-10 (→ R-27), pero ningún texto de la UI es especificación.
 - **El flujo por defecto es el modelo hub (Flujo C)**, elegido por configuración
   global, no por umbral de monto. Las acciones disponibles cambian según el flujo.
-- **Solo `/orders` y `/trips` paginan de verdad.** El resto acepta `cursor` y lo
-  ignora (→ R-06). No diseñes paginación sobre ellos.
+- **Paginación (actualizado 2026-12-10):** el backend pagina con `meta.nextCursor`
+  todos los listados con `CursorPaginationDto` (R-06/R-45). En la UI solo
+  `/orders` y `/trips` usan `useInfiniteQuery`; el resto muestra la primera
+  página: es deuda de UI, no de API.
 - **Nada de secretos en `NEXT_PUBLIC_*`**: se compilan en el bundle. Ya pasó
-  (→ R-01).
-- **No hay ninguna prueba.** Ni infraestructura. No asumas red de seguridad.
+  (→ R-01, resuelto 2026-12-10).
+- **Solo hay pruebas unitarias** (Vitest, `npm test`). Sin pruebas de componentes
+  ni e2e: no asumas red de seguridad en los flujos.
 
-# Los dos huecos que condicionan cualquier planificación
+# Huecos que condicionan la planificación (2026-12-10)
 
-1. **R-02 (P0): el registro está caído.** No envía el documento de identidad que
-   la API exige. Requiere una **decisión de producto** (¿el documento se pide al
-   registrarse o al activar el perfil de viajero?) antes de poder arreglarse.
-2. **`kyc` no tiene ninguna pantalla**, y hay 8 endpoints de administración sin
-   superficie. Un viajero no puede reclamar su primer encargo, el código
-   `KYC_REQUIRED` no está mapeado, y no hay dónde enviar el expediente. El embudo
-   de captación de viajeros está bloqueado de punta a punta.
+R-02 (registro) y el embudo de KYC (pantalla del viajero, cola de
+administración, `KYC_REQUIRED` mapeado) se resolvieron el 2026-12-10. Lo abierto:
 
-Si la tarea que te dan no aborda ninguno de los dos pero el usuario está
-priorizando trabajo de producto, **dilo**: son lo que más valor desbloquea.
+1. **Paginación en la UI** de encargos del viajero, notificaciones y colas de
+   `/admin`: el backend ya la soporta.
+2. **Sin e2e** de los flujos principales (registro, crear encargo, reclamar).
+
+Estado completo en `docs/proyecto/01-estado-actual.md` y
+`docs/proyecto/05-pendientes.md`.
 
 # Tabla de delegación
 

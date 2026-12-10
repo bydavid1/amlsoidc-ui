@@ -4,15 +4,18 @@
 
 ## 1. Variables de entorno
 
-Todas son `NEXT_PUBLIC_*`, es decir **se compilan dentro del bundle** y son
-visibles para cualquier usuario.
+Las `NEXT_PUBLIC_*` **se compilan dentro del bundle** y son visibles para
+cualquier usuario: nunca un secreto. `API_URL` es solo de servidor.
 
 | Variable | Obligatoria | Qué es |
 |----------|-------------|--------|
-| `NEXT_PUBLIC_API_URL` | Sí en práctica | Base de la API con `/api/v1`. Sin ella, cae a `http://localhost:3006/api/v1` |
+| `NEXT_PUBLIC_API_URL` | Sí en práctica | Base de la API vista desde el navegador, con `/api/v1`. Sin ella, cae a `http://localhost:3006/api/v1` |
+| `API_URL` | Sí en contenedores | Base de la API vista desde el servidor de Next (landing). Sin ella se usa `NEXT_PUBLIC_API_URL` (→ R-40) |
 | `NEXT_PUBLIC_SUPPORT_WHATSAPP` | No | Teléfono del botón de soporte; sin ella el botón no se muestra |
 | `NEXT_PUBLIC_HUB_ADDRESS` | No | Dirección del hub que se muestra al viajero |
-| `NEXT_PUBLIC_SANDBOX_SECRET` | — | ⚠️ **Secreto en el bundle. Hay que eliminarla** (→ R-01) |
+
+`NEXT_PUBLIC_SANDBOX_SECRET` se eliminó el 2026-12-10 (→ R-01). Si sigue
+definida en algún entorno, hay que borrarla y rotar el secreto en el backend.
 
 > **Ninguna variable se valida al arrancar.** Un `NEXT_PUBLIC_API_URL` mal escrito
 > no falla en el build: falla en tiempo de ejecución, con errores de red que el
@@ -21,9 +24,6 @@ visibles para cualquier usuario.
 
 ### Variables que faltan
 
-- Una **URL interna de API** para las llamadas desde el servidor. Hoy la landing
-  usa `NEXT_PUBLIC_API_URL` desde un Server Component, y en un contenedor
-  `localhost` no es la API (→ R-40).
 - Un identificador de entorno (`NEXT_PUBLIC_ENV`) para no mostrar superficies de
   sandbox en producción.
 
@@ -40,10 +40,10 @@ npm run start     # servir el build
 `next/font/local` con los ficheros de fuente en el repo, o permitir el acceso a
 `fonts.googleapis.com` y `fonts.gstatic.com` en el build.
 
-Para verificar cambios sin depender de red:
+Para verificar cambios sin depender de red (es lo que ejecuta la CI):
 
 ```bash
-npx tsc --noEmit && npm run lint
+npx tsc --noEmit && npm run lint && npm test
 ```
 
 ## 3. Despliegue
@@ -84,7 +84,7 @@ el usuario ve errores de red genéricos, sin ninguna pista del motivo real.
 | API caída | Toast "No pudimos completar la acción"; los 5xx se reintentan dos veces |
 | CORS mal configurado | Igual que API caída, sin pista del motivo |
 | Refresh inválido o reusado | Sesión cerrada y redirección a `/login` |
-| `fetch` de la landing falla | La sección de corredores aparece **vacía, sin error** (→ R-40) |
+| `fetch` de la landing falla | La sección de corredores muestra "Nuevas rutas"; el fallo queda en el log del servidor (`[landing]`) |
 | Fuentes no disponibles | Fallback del sistema; el layout se degrada |
 
 ## 6. Observabilidad
@@ -92,8 +92,8 @@ el usuario ve errores de red genéricos, sin ninguna pista del motivo real.
 **No hay ninguna.** Sin captura de errores de cliente, sin Core Web Vitals, sin
 telemetría de embudo.
 
-Consecuencia concreta: el registro está caído para el 100% de los usuarios
-(→ R-02) y **nadie se enteraría** por instrumentación; solo por una queja.
+Consecuencia concreta: el registro estuvo caído para el 100% de los usuarios
+(→ R-02, resuelto 2026-12-10) y nadie lo detectó por instrumentación.
 
 Lo que ya está listo para aprovecharse: `ApiError` transporta el `requestId` del
 backend. Enviarlo a una herramienta de errores permitiría saltar del error del
@@ -101,18 +101,19 @@ cliente al log del servidor en un clic.
 
 ## 7. Lista de verificación previa a producción
 
-Ninguno de estos puntos está resuelto hoy:
-
-- [ ] `NEXT_PUBLIC_SANDBOX_SECRET` eliminada y la página de checkout sandbox
-      retirada o protegida (→ R-01)
-- [ ] Registro funcionando de punta a punta (→ R-02)
-- [ ] Copy de la landing acorde al modelo vigente (→ R-27)
+- [x] *2026-12-10* `NEXT_PUBLIC_SANDBOX_SECRET` eliminada; la confirmación
+      sandbox es un endpoint autenticado (→ R-01)
+- [ ] Indicador de entorno que impida servir `/comprar/[orderId]/pago-sandbox`
+      en producción
+- [x] *2026-12-10* Registro funcionando de punta a punta (→ R-02). Sin e2e
+- [x] *2026-12-10* Copy de la landing acorde al modelo vigente (→ R-27)
+- [ ] `API_URL` definida con la URL interna de la API
 - [ ] `NEXT_PUBLIC_API_URL` apuntando a la API de producción por HTTPS
 - [ ] Origen del frontend en `CORS_ORIGINS` del backend
 - [ ] Auditoría de que ninguna `NEXT_PUBLIC_*` contenga algo sensible
 - [ ] Cabeceras de seguridad e `images.remotePatterns` en `next.config.ts`
 - [ ] Fuentes resueltas sin depender de red en el build
 - [ ] Captura de errores de cliente con el `requestId`
-- [ ] Pantalla de KYC del viajero, o mensaje claro de por qué no puede reclamar
-      (→ FE-E4)
+- [x] Pantalla de KYC del viajero y mensaje de `KYC_REQUIRED` (→ FE-E4)
+- [x] *2026-12-10* CI con lint, tipos y pruebas unitarias
 - [ ] Al menos las pruebas e2e de los flujos principales (→ R-38)

@@ -2,8 +2,9 @@
 
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
-import { BellOff } from "lucide-react";
+import { AlertCircle, BellOff } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -30,13 +31,31 @@ export default function NotificationsPage() {
         </div>
       )}
 
+      {query.isError && (
+        <Card className="rounded-[24px] border-hairline shadow-none">
+          <CardContent className="flex flex-col items-center gap-3 p-12 text-center">
+            <span className="flex size-12 items-center justify-center rounded-full bg-surface-strong">
+              <AlertCircle className="size-6 text-muted-foreground" />
+            </span>
+            <p className="body-md text-body-text">No se pudieron cargar las notificaciones.</p>
+            <Button
+              variant="secondary"
+              className="rounded-full"
+              onClick={() => void query.refetch()}
+            >
+              Reintentar
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
       {query.isSuccess && query.data.length === 0 && (
         <Card className="rounded-[24px] border-hairline shadow-none">
           <CardContent className="flex flex-col items-center gap-3 p-12 text-center">
             <span className="flex size-12 items-center justify-center rounded-full bg-surface-strong">
               <BellOff className="size-6 text-muted-foreground" />
             </span>
-            <p className="body-md text-body-text">No tienes notificaciones todavía.</p>
+            <p className="body-md text-body-text">Sin notificaciones.</p>
           </CardContent>
         </Card>
       )}

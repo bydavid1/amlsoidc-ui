@@ -3,8 +3,8 @@
 El **único** sitio donde un estado del backend se convierte en texto, color y
 posición del stepper.
 
-Ficheros: `src/components/status/order-status.ts`, `order-status-badge.tsx`,
-`order-timeline.tsx`, `status-stepper.tsx`.
+Ficheros: `src/components/status/order-status.ts` (+ `order-status.test.ts`),
+`order-status-badge.tsx`, `order-timeline.tsx`, `status-stepper.tsx`.
 
 ---
 
@@ -33,11 +33,11 @@ lo que hace que la app cuente **una** historia.
 | `DISPUTED` | "En disputa" | peligro |
 | `CANCELLED` | "Cancelado" | peligro |
 | `EXPIRED` | "Expirado" | peligro |
-| `AWAITING_PURCHASE` | "Esperando tu compra" | progreso |
+| `AWAITING_PURCHASE` | "Compra pendiente" | progreso |
 | `PURCHASED` | "Producto comprado" | progreso |
 | `TRACKING_REGISTERED` | "Tracking registrado" | progreso |
 | `RECEIVED_BY_TRAVELER` | "En manos del viajero" | progreso |
-| `HUB_RECEIVED_BY_BRINGO` | "Recibido en el punto" | progreso |
+| `HUB_RECEIVED_BY_BRINGO` | "Recibido en punto Bringo" | progreso |
 | `DISPATCHED_TO_BUYER` | "Despachado al comprador" | progreso |
 
 `statusLabel(status)` cae al propio código si no lo conoce: nunca rompe, pero
@@ -60,23 +60,19 @@ sub-flujo, porque es donde el usuario quiere ver el detalle.
 
 ```ts
 canCancel(status, fulfillmentStatus)          // PENDING, o (ASSIGNED|SOURCING) + AWAITING_PURCHASE
-canConfirmPurchase(status, fulfillmentStatus) // (ASSIGNED|SOURCING) + AWAITING_PURCHASE
 canConfirmDelivery(status)                    // READY_FOR_DELIVERY
 canRate(status)                               // DELIVERED
 canReportIssue(status)                        // ASSIGNED..DELIVERED
 ```
 
-> ⚠️ **Esto duplica reglas del backend.** Es una conveniencia de UX para decidir
-> qué botón mostrar, **no la autoridad**. Si el backend cambia una precondición,
-> aquí no falla nada: simplemente se muestra un botón que devolverá 409, o se
-> esconde uno que sí funcionaba. **No hay ninguna prueba que ate ambos lados**
-> (→ FE-E2).
+> **Esto duplica reglas del backend** (`order.entity.ts`). Es una conveniencia de
+> UX para decidir qué botón mostrar, **no la autoridad**. `order-status.test.ts`
+> fija los casos del agregado: si el backend cambia una precondición, hay que
+> cambiar la prueba y el helper a la vez (→ FE-E2, mitigado 2026-12-10).
 
-Divergencia detectada: `canConfirmPurchase` **no comprueba el flujo de
-cumplimiento**, pero el backend exige que sea Flujo A
-(`PROCUREMENT_MANAGED_BY_BRINGO` si no lo es). Con el Flujo C activo por defecto,
-el botón puede aparecer y fallar. Y ese código de error **no está mapeado** a un
-mensaje útil.
+`canConfirmPurchase` se eliminó el 2026-12-10: el comprador nunca registra la
+compra en ningún flujo y la API retiró `POST /orders/:id/confirm-purchase`
+(R-29). Una prueba comprueba que `buyerActions` no lo vuelve a exponer.
 
 ## Componentes
 
@@ -102,20 +98,19 @@ aparecer antes que el cambio de backbone que lo causó.
 
 **Además:**
 
-- `buyerActions` y `happyPathIndex` se desincronizan en silencio (→ FE-E2).
-- `canConfirmPurchase` no considera el flujo de cumplimiento.
+- `buyerActions` y `happyPathIndex` siguen siendo un espejo manual; las pruebas
+  detectan cambios en el cliente, no en el backend (→ FE-E2).
 - No hay acciones del **viajero** centralizadas: cada pantalla decide qué botón
   mostrar por su cuenta, con la misma clase de riesgo de desincronización.
 - `statusLabel` muestra el código técnico ante un estado desconocido.
-- Sin pruebas — y es el fichero del frontend que más las merece: son funciones
-  puras y son un espejo de reglas ajenas.
+- Pruebas: `order-status.test.ts` (10 casos: `happyPathIndex`, `buyerActions`,
+  `statusLabel`).
 
 ## Pendientes
 
-- [ ] **Pruebas unitarias** de `happyPathIndex` y `buyerActions` con los casos
-      documentados del backend (→ FE-E2)
+- [x] *2026-12-10* Pruebas unitarias de `happyPathIndex` y `buyerActions` (→ FE-E2)
 - [ ] Comentario en cada helper citando el método del agregado que espeja
-- [ ] Añadir el flujo de cumplimiento a `canConfirmPurchase`
+- [x] *2026-12-10* Retirar `canConfirmPurchase` (→ R-29)
 - [ ] Centralizar también las acciones del viajero
 - [ ] Fallback amable en `statusLabel` para estados desconocidos
 - [ ] Revisar el texto de `HUB_RECEIVED_BY_BRINGO` y `READY_FOR_DELIVERY` cuando

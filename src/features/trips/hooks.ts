@@ -22,7 +22,7 @@ export function useCloseTrip() {
   return useMutation({
     mutationFn: tripsApi.close,
     onSuccess: () => {
-      toast.success("Viaje cerrado. Ya no verás encargos disponibles para este viaje.");
+      toast.success("Viaje cerrado. No admite nuevos encargos; los encargos reclamados continúan.");
       void queryClient.invalidateQueries({ queryKey: ["trips"] });
       void queryClient.invalidateQueries({ queryKey: ["assignments"] });
     },
@@ -32,7 +32,7 @@ export function useCloseTrip() {
         void queryClient.invalidateQueries({ queryKey: ["trips"] });
         return;
       }
-      toast.error("No pudimos cerrar el viaje.");
+      toast.error("No se pudo cerrar el viaje.");
     },
   });
 }
@@ -54,7 +54,7 @@ export function usePublishTrip() {
   return useMutation({
     mutationFn: tripsApi.publish,
     onSuccess: () => {
-      toast.success("Viaje publicado. Te avisaremos cuando haya pedidos compatibles.");
+      toast.success("Viaje publicado. Consulta los encargos compatibles desde el viaje.");
       void queryClient.invalidateQueries({ queryKey: ["trips"] });
     },
     onError: (error) => {
@@ -63,7 +63,7 @@ export function usePublishTrip() {
         void queryClient.invalidateQueries({ queryKey: ["trips"] });
         return;
       }
-      toast.error("No pudimos publicar el viaje.");
+      toast.error("No se pudo publicar el viaje.");
     },
   });
 }
@@ -76,7 +76,7 @@ export function useCancelTrip() {
       const n = result.affectedOrderIds.length;
       toast.success(
         n > 0
-          ? `Viaje cancelado. ${n} pedido(s) volverán a asignarse automáticamente.`
+          ? `Viaje cancelado. Encargos afectados: ${n}.`
           : "Viaje cancelado.",
       );
       void queryClient.invalidateQueries({ queryKey: ["trips"] });
@@ -88,7 +88,7 @@ export function useCancelTrip() {
         void queryClient.invalidateQueries({ queryKey: ["trips"] });
         return;
       }
-      toast.error("No pudimos cancelar el viaje.");
+      toast.error("No se pudo cancelar el viaje.");
     },
   });
 }

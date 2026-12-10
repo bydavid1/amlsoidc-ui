@@ -1,15 +1,22 @@
 import { apiGet, apiPost } from "@/lib/api/client";
 import { tokenStore } from "@/lib/auth/token-store";
-import { AuthPayload, authPayloadSchema, AuthUser, authUserSchema } from "./schemas";
+import {
+  AuthPayload,
+  authPayloadSchema,
+  AuthUser,
+  authUserSchema,
+  RegisterInput,
+} from "./schemas";
 
 /**
  * Llamadas de autenticación. Zod parsea cada response en la frontera:
  * si el contrato de la API cambia, falla ruidoso aquí, no en un componente.
  */
 export const authApi = {
-  async register(email: string, password: string): Promise<AuthPayload> {
+  /** El documento de identidad es obligatorio (RegisterDto): la API guarda solo su hash. */
+  async register(input: RegisterInput): Promise<AuthPayload> {
     const payload = authPayloadSchema.parse(
-      await apiPost<AuthPayload>("/auth/register", { email, password }),
+      await apiPost<AuthPayload>("/auth/register", input),
     );
     tokenStore.setSession(payload.accessToken, payload.refreshToken);
     return payload;

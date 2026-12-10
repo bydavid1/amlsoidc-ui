@@ -11,11 +11,10 @@ export default function NewOrderPage() {
       <div className="mx-auto max-w-[760px] space-y-8 px-6 py-12">
         <div className="space-y-4 rounded-[20px] border border-hairline bg-surface-soft p-6 sm:p-7">
           <div className="space-y-2">
-            <p className="caption-strong text-primary">Nuevo pedido</p>
-            <h1 className="display-sm font-extrabold tracking-tight text-ink">Dinos que quieres traer</h1>
+            <p className="caption-strong text-primary">Pedidos</p>
+            <h1 className="display-sm font-extrabold tracking-tight text-ink">Nuevo pedido</h1>
             <p className="body-md text-body-text">
-              Comparte el enlace, indica dónde quieres recibirlo y Bringo se encarga de
-              derivar la ruta y encontrar al mejor viajero.
+              El pedido queda disponible para los viajeros con viaje publicado en la ruta.
             </p>
           </div>
         </div>

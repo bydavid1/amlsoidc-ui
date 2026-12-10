@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { bootstrapSession, onSessionExpired } from "@/lib/api/client";
 import { tokenStore } from "@/lib/auth/token-store";
 import { authApi } from "./api";
-import { AuthPayload, AuthUser, Role } from "./schemas";
+import { AuthPayload, AuthUser, RegisterInput, Role } from "./schemas";
 
 type AuthStatus = "loading" | "authenticated" | "anonymous";
 
@@ -12,7 +12,7 @@ interface AuthContextValue {
   status: AuthStatus;
   user: AuthUser | null;
   login: (email: string, password: string) => Promise<AuthPayload>;
-  register: (email: string, password: string) => Promise<AuthPayload>;
+  register: (input: RegisterInput) => Promise<AuthPayload>;
   logout: () => Promise<void>;
   /** Re-lee /auth/me (p. ej. tras activar un perfil, los roles cambian). */
   refreshUser: () => Promise<AuthUser | null>;
@@ -70,8 +70,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return payload;
   }, []);
 
-  const register = useCallback(async (email: string, password: string) => {
-    const payload = await authApi.register(email, password);
+  const register = useCallback(async (input: RegisterInput) => {
+    const payload = await authApi.register(input);
     setUser(payload.user);
     setStatus("authenticated");
     return payload;

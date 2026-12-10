@@ -3,7 +3,7 @@
 **Este es el documento de verdad operativa del frontend.** Cuando `PLAN.md` diga
 otra cosa, manda esto (y el código).
 
-Fecha de la foto: **2026-08-27**. Leyenda:
+Fecha de la foto: **2026-12-10**. Leyenda:
 
 | Marca | Significado |
 |-------|-------------|
@@ -14,60 +14,92 @@ Fecha de la foto: **2026-08-27**. Leyenda:
 
 ---
 
+## Cambios del 2026-12-10
+
+| Id | Cambio |
+|----|--------|
+| R-02 | `/registro` pide el documento de identidad (país de emisión desde `GET /countries`, tipo y número) y mapea sus errores |
+| R-01 | El checkout sandbox usa `POST /orders/:orderId/payment/sandbox-confirm` autenticado; `NEXT_PUBLIC_SANDBOX_SECRET` eliminada |
+| R-29 | Retirada la confirmación de compra del comprador (`confirm-purchase`, `canConfirmPurchase`, botón) |
+| R-30 | El detalle del pedido ya no muestra la dirección de recepción del viajero |
+| R-19 | Búsqueda por documento en usuarios y blocklist por `POST …/search` con cuerpo |
+| R-05 | `TRAVELER_LIMIT_EXCEEDED` mapeado en el reclamo |
+| R-16, R-17 | KYC: artefactos con `storageKey` propio, metadatos opcionales, 1–6 artefactos, `KYC_ARTIFACT_NOT_FOUND` mapeado |
+| R-18 | `KYC_CASE_ALREADY_RESOLVED` mapeado en la decisión de administración |
+| R-35 | Notificación de pedido expirado y filtro `EXPIRED` en las listas |
+| R-15 | El filtro de estado de `/admin/dinero` solo envía valores de `OrderStatus` |
+| R-07 | Refresh serializado entre pestañas (Web Locks + BroadcastChannel) |
+| R-40 | La landing usa `API_URL` (URL de servidor) y registra el fallo |
+| R-27 | Copy de la landing, onboarding y toasts alineado con el modelo vigente |
+| FE-E4 | `KYC_REQUIRED` mapeado con acceso directo a `/verificacion` |
+| — | KYC: reenvío sobre el expediente en `RETRY_REQUESTED` con el motivo visible |
+| — | Notificación `ASSIGNMENT_CANCELLED` para el viajero |
+| — | `/admin/viajeros/*` gateada con `RIESGO_LEGAL` (antes `ADMIN` por omisión) |
+| — | Estado de error en `/notificaciones` y `/verificacion` |
+| R-38 | Vitest con pruebas unitarias, scripts `test` y `typecheck`, y CI |
+| R-47 | Contraseña de 8 a 128 caracteres en registro y login (antes 72) |
+| R-21 | Documentado: rotación condicional del refresh; la UI nunca reenvía un token consumido (relee dentro del lock) |
+| R-06/R-45 | El backend pagina todos los listados; la UI sigue mostrando solo la primera página fuera de `/orders` y `/trips` (deuda de UI) |
+
+---
+
 ## Mapa de rutas
 
 ### Marketing (`/`)
 
 | Ruta | Estado | Nota |
 |------|--------|------|
-| `/` | ⚠️ | Landing completa (hero, cómo funciona, corredores reales, CTA). **El copy describe un modelo de asignación que ya no existe** (→ R-27), y la sección de corredores falla en silencio si el `fetch` de servidor no resuelve (→ R-40) |
+| `/` | ✅ | Landing (hero, cómo funciona, corredores reales, CTA). Copy alineado con el modelo vigente (R-27). Corredores consultados desde el servidor con `API_URL` (R-40) |
 
 ### Autenticación (`(auth)`)
 
 | Ruta | Estado | Nota |
 |------|--------|------|
 | `/login` | ✅ | Con manejo de `INVALID_CREDENTIALS`, `USER_SUSPENDED`, `RATE_LIMITED` |
-| `/registro` | ❌ **ROTA** | El formulario pide correo y contraseña; la API exige además `identityDocument`. **Devuelve 400 siempre** y el usuario ve un mensaje genérico (→ R-02) |
+| `/registro` | ✅ | Correo, contraseña (8–128, R-47) y documento de identidad. Mapea `EMAIL_ALREADY_REGISTERED`, `DOCUMENT_ALREADY_REGISTERED`, `BLOCKED_DOCUMENT`, `DOCUMENT_INVALID` y `VALIDATION_ERROR` por campo (R-02) |
 
 ### App (`(app)`) — requiere sesión
 
 | Ruta | Estado | Nota |
 |------|--------|------|
-| `/onboarding` | ✅ | Dos pasos: completar perfil (nombre + teléfono) y elegir espacio |
-| `/comprar` | ✅ | Lista de encargos con filtro por estado y paginación infinita real |
+| `/onboarding` | ✅ | Dos pasos: completar perfil (nombre + teléfono) y activar perfiles |
+| `/comprar` | ✅ | Lista de pedidos con filtro por estado (incluye `EXPIRED`) y paginación infinita real |
 | `/comprar/nuevo` | ✅ | Formulario con resolución de producto por URL, cotización en vivo y catálogo recomendado |
-| `/comprar/[orderId]` | ⚠️ | Detalle con stepper, timeline, viajero, pago y acciones. Muestra la dirección de recepción del viajero (→ R-30) |
-| `/comprar/[orderId]/pago-sandbox` | ⚠️ | Checkout simulado. **Contiene el secreto del webhook en el bundle** (→ R-01) |
+| `/comprar/[orderId]` | ✅ | Detalle con stepper, timeline, viajero (sin contacto ni dirección), pago y acciones |
+| `/comprar/[orderId]/pago-sandbox` | ✅ | Checkout simulado sobre `sandbox-confirm` autenticado (R-01) |
 | `/viajar` | ✅ | Lista de viajes con paginación infinita real |
 | `/viajar/nuevo` | ✅ | Publicar viaje (corredor + ciudad + fecha) |
 | `/viajar/[tripId]/encargos` | ✅ | Descubrimiento y reclamo de encargos del viaje |
-| `/viajar/encargos` | ⚠️ | Encargos en curso del viajero. **Sin paginación** (la API no la soporta, → R-06) |
-| `/cuenta` | ✅ | Perfil editable |
-| `/notificaciones` | ⚠️ | Bandeja con narrativa por tipo. **Sin paginación**: solo las 50 más recientes |
-| **KYC del viajero** | ❌ | **No existe.** El backend acepta expedientes y no hay forma de enviarlos desde la web (→ R-17) |
+| `/viajar/encargos` | ⚠️ | Encargos en curso del viajero. **Solo la primera página**: la API pagina (`meta.nextCursor`), la UI no (→ R-06) |
+| `/verificacion` | ✅ | KYC del viajero: estado del expediente, envío, reenvío tras `RETRY_REQUESTED` y nueva verificación tras `REJECTED` |
+| `/cuenta` | ⚠️ | Perfil editable. No muestra el estado del expediente KYC |
+| `/notificaciones` | ⚠️ | Bandeja con los cuatro estados. **Solo las 50 más recientes**: la API pagina, la UI no |
 
-### Consola de operación (`(admin)`) — requiere rol `ADMIN`
+### Consola de operación (`(admin)`) — requiere un rol de equipo
 
-| Ruta | Estado | Nota |
-|------|--------|------|
-| `/admin` | ✅ | Panel "Dinero": totales y desglose completo |
-| `/admin/operacion` | ⚠️ | Cola de pedidos con acciones operativas. **Sin paginación** (→ R-06); filtro `status` sin validar en el backend (→ R-15) |
-| `/admin/operacion/[orderId]` | ✅ | Expediente con timeline |
-| `/admin/payouts` | ⚠️ | Payouts y reembolsos, marcar ejecutados. Sin paginación |
-| `/admin/disputas` | ⚠️ | Cola y resolución. Sin evidencia ni resultado estructurado (limitación del backend) |
-| `/admin/usuarios` | ⚠️ | Búsqueda, suspender, reactivar. **Sin motivo obligatorio** |
-| `/admin/configuracion` | ✅ | Cambio del flujo de cumplimiento activo |
-| `/admin/curaduria` | 🚧 | Alta y desactivación de productos. **Sin edición, sin reactivación, sin ver inactivos** |
-| **KYC (cola de revisión)** | ❌ | El backend tiene 3 endpoints; **no hay pantalla** |
-| **Blocklist de documentos** | ❌ | El backend tiene 3 endpoints; **no hay pantalla** |
-| **Perfil de riesgo y límites del viajero** | ❌ | El backend tiene 2 endpoints; **no hay pantalla** |
-| **Dashboard de KPI** | ❌ | El backend tampoco lo tiene |
-| **Consulta de auditoría** | ❌ | El backend tampoco lo tiene |
-| **Corredores** | ❌ | El backend tampoco lo tiene |
+Cada sección exige su rol (`ADMIN` accede a todo). Detalle en
+[`docs/modulos/admin.md`](../modulos/admin.md).
 
-> El `PLAN.md` original excluía explícitamente el panel Admin de su alcance. El
-> panel **existe** y está a mitad de camino respecto a los endpoints que la API
-> ya expone: hay **8 endpoints de administración sin ninguna superficie**.
+| Ruta | Rol | Estado | Nota |
+|------|-----|--------|------|
+| `/admin` | Cualquiera de equipo | ✅ | Resumen de pedidos y de moderación |
+| `/admin/operacion` | `OPS_AGENT` | ⚠️ | Cola de pedidos con acciones operativas. **Solo la primera página** (la API pagina, → R-06) |
+| `/admin/operacion/[orderId]` | `OPS_AGENT` | ✅ | Expediente con timeline |
+| `/admin/dinero` | `ADMIN` | ⚠️ | Pedidos con desglose completo y filtro por estado. Solo la primera página |
+| `/admin/payouts` | `ADMIN` | ⚠️ | Payouts y reembolsos, marcar ejecutados. Solo la primera página |
+| `/admin/disputas` | `SOPORTE_DISPUTAS` | ⚠️ | Cola y resolución. Sin evidencia ni resultado estructurado (limitación del backend) |
+| `/admin/kyc` | `RIESGO_LEGAL` | ⚠️ | Cola de expedientes (FIFO por envío). Solo la primera página |
+| `/admin/kyc/[caseId]` | `RIESGO_LEGAL` | ✅ | Expediente, visor de artefactos y decisión con motivo |
+| `/admin/blocklist` | `RIESGO_LEGAL` | ✅ | Búsqueda por documento (cuerpo), bloqueo con motivo, desbloqueo |
+| `/admin/usuarios` | `RIESGO_LEGAL` | ✅ | Búsqueda por texto o por documento (cuerpo) |
+| `/admin/usuarios/[id]` | `RIESGO_LEGAL` | ✅ | Ficha: suspender con motivo obligatorio, reactivar, historial |
+| `/admin/viajeros/[travelerProfileId]` | `RIESGO_LEGAL` | ✅ | Perfil de riesgo y ajuste de límite con motivo. Sin entrada en la barra lateral |
+| `/admin/configuracion` | `ADMIN` | ✅ | Cambio del flujo de cumplimiento activo |
+| `/admin/curaduria` | `ADMIN` | 🚧 | Alta y desactivación de productos. **Sin edición, sin reactivación, sin ver inactivos** |
+| `/admin/equipo` | `ADMIN` | ✅ | Roles de equipo |
+| **Dashboard de KPI** | — | ❌ | El backend tampoco lo tiene |
+| **Consulta de auditoría** | — | ❌ | El backend tampoco lo tiene |
+| **Corredores** | — | ❌ | El backend tampoco lo tiene |
 
 ---
 
@@ -77,11 +109,7 @@ Fecha de la foto: **2026-08-27**. Leyenda:
 |-------|----------|-------|
 | `RequireAuth` | Skeleton mientras rehidrata; a `/login?next=...` si es anónimo | `(app)/layout.tsx`, `(admin)/admin/layout.tsx` |
 | `RequireRole` | Si falta `BUYER`/`TRAVELER`, ofrece **activar el perfil en el momento** | Espacios de comprar y viajar |
-| Comprobación de `ADMIN` | Pantalla de "acceso restringido" | `(admin)/admin/layout.tsx` |
-
-`RequireRole` es una buena decisión de UX: en vez de bloquear, convierte el
-obstáculo en un botón, aprovechando que la activación es idempotente en el
-backend.
+| Rol de equipo por sección | "Acceso restringido" si el rol no alcanza; muestra las secciones disponibles | `(admin)/admin/layout.tsx` |
 
 **Recordatorio de seguridad:** estos guards son de **navegación**, no de
 autorización. La autoridad es el backend, que valida rol y propiedad del recurso
@@ -91,53 +119,56 @@ en cada petición.
 
 ## Cobertura del contrato de la API
 
-De los **63 endpoints** que expone la API:
+Endpoints consumidos por el código (inventario por `grep` de las llamadas a
+`lib/api/client`, 2026-12-10):
 
-| Grupo | Consumidos | Sin consumir |
-|-------|-----------|--------------|
-| Público (health, catálogos, pricing) | 4 | `/countries` (se usa solo `/countries/:id/cities`), `/health*` |
-| Auth | 5 | — |
-| Usuario y perfiles | 4 | — |
-| Encargos (comprador) | 8 | — |
-| Pagos (comprador) | 2 + webhook | — |
-| Viajes y reclamos (viajero) | 9 | — |
-| KYC (viajero) | 0 | **`POST /kyc/traveler/cases`** |
-| Notificaciones | 2 | — |
-| Disputas y calificaciones | 2 | — |
-| Administración | 12 | **8**: cola KYC (3), blocklist (3), perfil de riesgo, límite de viajero |
+| Grupo | Consumidos | Nota |
+|-------|-----------|------|
+| Público (catálogos, pricing) | 5 | `/corridors`, `/countries`, `/countries/:id/cities`, `/pricing/quote`, `/recommended-products`. `/health*` no se consume |
+| Auth | 5 | `register`, `login`, `refresh`, `me`, `logout` |
+| Usuario y perfiles | 3 | `PATCH /users/me`, activación de comprador y viajero |
+| Pedidos (comprador) | 7 | Incluye `ratings` y `report-issue`; sin `confirm-purchase` (retirado, R-29) |
+| Pagos (comprador) | 3 | `payment`, `checkout`, `sandbox-confirm` |
+| Viajes y reclamos (viajero) | 8 | |
+| Asignaciones (viajero) | 6 | |
+| KYC y subida de archivos (viajero) | 3 | `GET /kyc/traveler/cases/me`, `POST /kyc/traveler/cases`, `POST /uploads` |
+| Notificaciones | 2 | |
+| Administración | 34 | Todos los que expone la API; ver [admin.md](../modulos/admin.md) |
 
 ---
 
 ## Manejo de errores por código
 
-Bien cubierto en general. Códigos con tratamiento explícito:
+Códigos con tratamiento explícito:
 
 | `code` | Dónde se maneja |
 |--------|-----------------|
-| `UNAUTHENTICATED` | Cliente HTTP: refresh *single-flight* + reintento |
+| `UNAUTHENTICATED` | Cliente HTTP: refresh *single-flight* serializado entre pestañas + reintento |
 | `INVALID_CREDENTIALS`, `USER_SUSPENDED`, `RATE_LIMITED` | Formulario de login |
-| `EMAIL_ALREADY_REGISTERED`, `VALIDATION_ERROR` | Formulario de registro |
-| `PAYMENT_REQUIRED` | Acción de confirmar compra |
-| `RECEIVING_ADDRESS_MISSING` | Acción de confirmar compra |
-| `ORDER_ALREADY_TAKEN` | Reclamo de encargo |
-| `ALREADY_PAID` | Inicio de checkout |
-| Cualquier `409` | Genérico por feature: avisa y **refresca** |
-
-**Sin tratamiento explícito** (caen en el mensaje genérico): `KYC_REQUIRED`,
-`PROFILE_INCOMPLETE`, `BUYER_PROFILE_REQUIRED`, `CORRIDOR_NOT_ENABLED`,
-`BLOCKED_DOCUMENT`, `DOCUMENT_ALREADY_REGISTERED`, `TRAVELER_PROFILE_REQUIRED`,
-`ORDER_NOT_COMPATIBLE`, `DISPUTE_ALREADY_OPEN`, `ALREADY_RATED`.
-
-`KYC_REQUIRED` es el más grave de esa lista: un viajero que intenta reclamar su
-primer encargo recibe "No pudimos reclamar el encargo" sin ninguna pista de que
-necesita verificar su identidad — y sin pantalla donde hacerlo.
+| `EMAIL_ALREADY_REGISTERED`, `DOCUMENT_ALREADY_REGISTERED`, `BLOCKED_DOCUMENT`, `DOCUMENT_INVALID`, `VALIDATION_ERROR` | Formulario de registro |
+| `PROFILE_INCOMPLETE`, `BUYER_PROFILE_REQUIRED`, `CORRIDOR_NOT_ENABLED`, `CITY_NOT_IN_DESTINATION_COUNTRY` | Crear pedido |
+| `PROFILE_INCOMPLETE`, `TRAVELER_PROFILE_REQUIRED`, `CORRIDOR_NOT_ENABLED`, `TRIP_ARRIVAL_IN_PAST` | Crear viaje |
+| `KYC_REQUIRED`, `TRAVELER_LIMIT_EXCEEDED`, `BLOCKED_DOCUMENT`, `TRAVELER_PROFILE_REQUIRED`, `TRIP_NOT_OPEN`, `ORDER_ALREADY_TAKEN`, `ORDER_NOT_COMPATIBLE` | Reclamo de encargo |
+| `PAYMENT_REQUIRED`, `RECEIVING_ADDRESS_MISSING` | Acciones del viajero sobre el encargo |
+| `ALREADY_PAID`, `PAYMENT_NOT_STARTED` | Checkout y confirmación sandbox |
+| `ACTIVE_KYC_CASE_EXISTS`, `KYC_ARTIFACT_NOT_FOUND`, `KYC_ARTIFACTS_REQUIRED` | Envío de KYC |
+| `FILE_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE`, `FILE_REQUIRED` | Subida de archivos |
+| `KYC_CASE_ALREADY_RESOLVED`, `REASON_REQUIRED` | Decisión KYC (administración) |
+| `DISPUTE_ALREADY_OPEN` | Reporte de problema |
+| `ALREADY_RATED`, `ORDER_NOT_RATEABLE` | Calificación |
+| Cualquier `409` | Por feature: avisa y **refresca** |
 
 ---
 
 ## Pruebas
 
-**Ninguna.** No hay dependencias de test, ni ficheros de test, ni script en
-`package.json` (→ R-38).
+Vitest 3 (`npm test`), entorno `node`, `src/**/*.test.ts`. **26 pruebas
+unitarias** en 3 ficheros: `order-status.test.ts` (10),
+`auth/schemas.test.ts` (8) y `notifications/describe.test.ts` (8).
+
+No hay pruebas de componentes ni e2e. CI (`.github/workflows/ci.yml`) ejecuta
+`npm run lint`, `npx tsc --noEmit` y `npm test` en cada push a `main` y en cada
+pull request.
 
 ---
 

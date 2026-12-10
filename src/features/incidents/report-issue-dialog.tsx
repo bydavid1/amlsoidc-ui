@@ -31,13 +31,13 @@ export function ReportIssueDialog({
 
   async function submit() {
     if (reason.trim().length < 10) {
-      toast.error("Describe el problema con al menos 10 caracteres.");
+      toast.error("La descripción requiere al menos 10 caracteres.");
       return;
     }
     setSubmitting(true);
     try {
       await ordersApi.reportIssue(orderId, reason.trim());
-      toast.success("Reporte enviado. Nuestro equipo revisará el caso.");
+      toast.success("Reporte enviado. Pedido en disputa hasta la resolución de Operaciones.");
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
       void queryClient.invalidateQueries({ queryKey: ["assignments"] });
@@ -51,7 +51,7 @@ export function ReportIssueDialog({
         toast.error("El pedido no admite disputas en su estado actual.");
         return;
       }
-      toast.error("No pudimos enviar el reporte.");
+      toast.error("No se pudo enviar el reporte.");
     } finally {
       setSubmitting(false);
     }
@@ -64,11 +64,11 @@ export function ReportIssueDialog({
         <DialogHeader>
           <DialogTitle className="title-lg text-ink">Reportar un problema</DialogTitle>
           <DialogDescription className="body-md text-body-text">
-            El pedido quedará en disputa mientras nuestro equipo lo revisa.
+            El pedido se detiene y queda en disputa hasta que Operaciones lo resuelva.
           </DialogDescription>
         </DialogHeader>
         <Textarea
-          placeholder="Describe qué pasó (mínimo 10 caracteres)"
+          placeholder="Descripción del problema (mínimo 10 caracteres)"
           maxLength={2000}
           value={reason}
           onChange={(e) => setReason(e.target.value)}

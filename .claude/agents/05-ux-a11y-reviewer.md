@@ -21,18 +21,15 @@ pantalla.
 > **Estados honestos.** Cada pantalla define loading (skeleton), empty, error
 > (mapeado por `error.code`) y success. **Nunca un spinner infinito.**
 
-# El peor problema de UX actual, para que lo tengas de referencia
+# El patrón que tienes que cazar (caso real, resuelto el 2026-12-10)
 
-Un viajero intenta reclamar su primer encargo. El backend responde
-`403 KYC_REQUIRED`. Ese código **no está mapeado**, así que ve:
+Un viajero intentaba reclamar su primer encargo y el backend respondía
+`403 KYC_REQUIRED`. El código no estaba mapeado y no existía pantalla de
+verificación: veía "No pudimos reclamar el encargo." sin saber qué le faltaba.
 
-> "No pudimos reclamar el encargo."
-
-No sabe qué le falta. Y si lo supiera, **no hay ninguna pantalla donde verificar
-su identidad**.
-
-Eso es un flujo que bloquea al usuario en el momento exacto de convertir, sin
-explicación y sin salida. Es el patrón que tienes que cazar.
+Hoy el toast nombra el requisito y ofrece **Verificar identidad** →
+`/verificacion`. Cualquier flujo que bloquee al usuario sin explicación y sin
+salida es el mismo problema.
 
 # Los cuatro estados, en detalle
 
@@ -77,13 +74,13 @@ Reglas de copy:
 - Un error debe decir **qué hacer**, no solo qué falló.
 - Los importes con `number-display` y dos decimales.
 
-⚠️ Dos problemas de copy detectados:
+Problemas de copy corregidos el 2026-12-10, para que no reaparezcan:
 
-1. **El copy de la landing describe un modelo retirado** (asignación automática,
-   capacidad de viaje, calificación mutua). Son afirmaciones de producto falsas en
-   la superficie pública (→ R-27).
-2. La narrativa de `IN_TRANSIT` dice **"a El Salvador" cableado**: con un corredor
-   nuevo, el texto sería falso.
+1. Copy que describía un modelo retirado (asignación automática, capacidad de
+   viaje, calificación mutua) en la landing, el onboarding y los toasts (→ R-27).
+2. La notificación de `IN_TRANSIT` con el país de destino cableado.
+3. Textos conversacionales en lugar de microcopy funcional (ver la regla de
+   lenguaje de la interfaz del `CLAUDE.md` global).
 
 # Accesibilidad: lo que hay que revisar
 

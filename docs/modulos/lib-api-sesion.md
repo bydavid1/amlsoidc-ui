@@ -30,9 +30,13 @@ Los helpers extraen `data`:
 | `apiGetWithMeta<T>(url, params)` | Cuando hace falta `meta.nextCursor` |
 | `apiPost<T>(url, body)` | Acciones. Tolera respuestas sin cuerpo (204) |
 | `apiPatch<T>(url, body)` | Actualizaciones |
+| `apiPut<T>(url, body)` | Reemplazos (roles de equipo) |
+| `apiUpload<T>(url, formData)` | Subida `multipart/form-data` (`POST /uploads`, KYC) |
 
-**Regla:** ningún componente hace `fetch` ni `axios` directo. La única excepción
-actual es la página de checkout sandbox, y es parte de R-01.
+**Regla:** ningún componente hace `fetch` ni `axios` directo. Desde el
+2026-12-10 no queda ninguna excepción en el cliente: la página de checkout
+sandbox usa `apiPost` (R-01). El único `fetch` del repo es el de la landing, que
+es un Server Component con ISR (ver [app-router.md](app-router.md), R-40).
 
 ## Errores: `ApiError`
 
@@ -83,18 +87,36 @@ Por eso todas las peticiones que reciben 401 esperan **la misma** promesa.
 
 `refreshSession` usa `axios` "crudo" (sin interceptores) para no recursar.
 
-### El hueco: multi-pestaña (→ R-07)
+### Serialización entre pestañas (R-07, resuelto 2026-12-10)
 
-`refreshInFlight` es una variable de **módulo**, o sea **por pestaña**. El refresh
-token vive en `localStorage`, **compartido entre pestañas**.
+`refreshInFlight` es por pestaña, pero el refresh token vive en `localStorage` y
+lo comparten todas. Antes, dos pestañas que arrancaban a la vez (o recibían un
+401 a la vez) rotaban el **mismo** token y la detección de reuso mataba las dos
+sesiones. Con la rotación condicional del backend (R-21) el segundo refresh con
+el mismo token recibe `401 REFRESH_TOKEN_REUSED` y se quema la familia, así que
+la serialización es imprescindible.
 
-Con dos pestañas abiertas, ambas pueden hacer `bootstrapSession()` al cargar (o
-recibir un 401 a la vez) y rotar el **mismo** token. La segunda dispara la
-detección de reuso y **las dos sesiones mueren**, sin explicación para el usuario.
+`refreshSession()` ahora:
 
-Arreglo: `navigator.locks.request()` donde exista, o un mutex por `localStorage`
-con marca de tiempo y reintento corto, más `BroadcastChannel` para propagar el
-token nuevo a las demás pestañas en lugar de que cada una rote por su cuenta.
+1. Toma el lock `bringo.auth.refresh` de la Web Locks API
+   (`navigator.locks.request`). Sin Web Locks, se mantiene solo el
+   *single-flight* por pestaña.
+2. Dentro del lock **relee** el refresh persistido. Si otra pestaña lo rotó y ya
+   difundió el access nuevo, lo da por bueno sin volver a rotar.
+3. Si le toca rotar, usa el refresh **vigente** (nunca uno ya consumido) y
+   publica `{ type: "rotated", accessToken, refreshToken }` en el
+   `BroadcastChannel` `bringo.auth`.
+4. Las demás pestañas adoptan el access token solo si el refresh del mensaje
+   coincide con el persistido (descarta mensajes antiguos).
+
+Si el mensaje llega después de que otra pestaña obtenga el lock, esa pestaña
+rota el token **nuevo** (lo relee de `localStorage` dentro del lock): es una
+rotación legítima, no un reuso, así que la sesión sobrevive (a costa de una
+rotación extra).
+
+**Riesgo residual:** sin Web Locks (navegadores anteriores a 2022) no hay
+serialización entre pestañas; dos pestañas pueden enviar el mismo token y el
+backend cierra la sesión.
 
 ## Reintento del 401
 
@@ -130,7 +152,7 @@ HTTP tenga que conocer el router.
 
 | Id | Sev | Qué |
 |----|-----|-----|
-| R-07 | P1 | Sin serialización del refresh entre pestañas |
+| R-07 | ~~P1~~ | Resuelto el 2026-12-10 (ver arriba). Sin prueba automatizada |
 
 **Además, no cubierto por un id:**
 
@@ -143,11 +165,13 @@ HTTP tenga que conocer el router.
 - `NEXT_PUBLIC_API_URL` cae a un `localhost` hardcodeado si falta. Es cómodo en
   desarrollo y peligroso en producción: falla silenciosamente en lugar de avisar.
 - Sin pruebas. Es la pieza que más se merece unas: refresh *single-flight*,
-  reintento único, y mapeo de `ApiError`.
+  lock entre pestañas, reintento único, y mapeo de `ApiError`. Requieren un
+  entorno con `localStorage`, `BroadcastChannel` y `navigator.locks` simulados
+  (Vitest está configurado con entorno `node`).
 
 ## Pendientes
 
-- [ ] Serializar el refresh entre pestañas (→ R-07)
+- [x] *2026-12-10* Serializar el refresh entre pestañas (→ R-07)
 - [ ] Mostrar el `requestId` en pantallas de error irrecuperable
 - [ ] Enviar el `requestId` a una herramienta de captura de errores
 - [ ] `timeout` en la instancia de axios

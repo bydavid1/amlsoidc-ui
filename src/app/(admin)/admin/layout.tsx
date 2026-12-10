@@ -39,9 +39,19 @@ const NAV: { href: string; label: string; icon: typeof LayoutDashboard; role: Na
   { href: "/admin/equipo", label: "Equipo", icon: UserCog, role: "ADMIN" },
 ];
 
+/**
+ * Secciones sin entrada en la barra lateral (se llega por enlace desde otra
+ * pantalla). Su rol debe coincidir con el `@Roles(...)` del backend.
+ */
+const HIDDEN_SECTIONS: { href: string; role: NavRole }[] = [
+  // Perfil de riesgo y límite del viajero: enlazado desde KYC y la ficha de usuario.
+  { href: "/admin/viajeros", role: "RIESGO_LEGAL" },
+];
+
 /** Sección de /admin cuyo rol gatea el pathname actual (match por segmento, no exacto — cubre rutas dinámicas como /admin/kyc/[caseId]). */
 function requiredRoleFor(pathname: string): NavRole {
-  const match = [...NAV].sort((a, b) => b.href.length - a.href.length).find((item) => {
+  const sections = [...NAV, ...HIDDEN_SECTIONS];
+  const match = sections.sort((a, b) => b.href.length - a.href.length).find((item) => {
     if (item.href === "/admin") return pathname === "/admin";
     return pathname === item.href || pathname.startsWith(`${item.href}/`);
   });
@@ -119,10 +129,8 @@ function AdminShell({ children }: { children: React.ReactNode }) {
           children
         ) : (
           <div className="mx-auto max-w-md space-y-4 py-24 text-center">
-            <h1 className="display-sm text-ink">No tienes acceso a esta sección</h1>
-            <p className="body-md text-body-text">
-              Tu rol no incluye esta parte del panel. Elegí una de las tuyas:
-            </p>
+            <h1 className="display-sm text-ink">Acceso restringido</h1>
+            <p className="body-md text-body-text">Secciones disponibles para tu rol:</p>
             <div className="flex flex-wrap justify-center gap-2">
               {visibleNav.map((item) => (
                 <Button key={item.href} asChild variant="secondary" size="sm" className="rounded-full">

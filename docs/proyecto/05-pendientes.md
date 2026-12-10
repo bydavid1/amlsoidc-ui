@@ -10,87 +10,81 @@ Convención: `[ ]` abierto · `[~]` en curso · `[x]` cerrado con fecha.
 
 ## 1 · Desbloquear
 
-- [ ] **Arreglar el registro** (→ R-02). Requiere decidir primero **dónde** se
-      pide el documento de identidad:
-      - [ ] Opción A (recomendada): paso de documento en `/registro` — país ISO-2,
-            tipo (`DUI`/`PASSPORT`/`DRIVER_LICENSE`/`NATIONAL_ID`) y número
-      - [ ] Opción B: el registro se queda con correo y contraseña, y el documento
-            se pide al activar el perfil de viajero *(requiere cambio en la API)*
-      - [ ] En ambos casos: mapear `DOCUMENT_INVALID`,
-            `DOCUMENT_ALREADY_REGISTERED` y `BLOCKED_DOCUMENT` en el formulario
-- [ ] **Eliminar `NEXT_PUBLIC_SANDBOX_SECRET`** y la llamada al webhook desde el
-      navegador (→ R-01). La aprobación sandbox pasa a ser acción de
-      administración.
-- [ ] Mapear `KYC_REQUIRED` con un mensaje útil y un enlace a la pantalla de
-      verificación (→ FE-E4). Bloqueado por la pantalla de KYC.
-- [ ] Alinear `NEXT_PUBLIC_API_URL` del ejemplo con el `PORT` real del backend
-      (→ R-09).
+- [x] *2026-12-10* **Arreglar el registro** (→ R-02). Opción A: documento en
+      `/registro` — país de emisión (catálogo `GET /countries`), tipo
+      (`DUI`/`PASSPORT`/`DRIVER_LICENSE`/`NATIONAL_ID`) y número; mapeo de
+      `DOCUMENT_INVALID`, `DOCUMENT_ALREADY_REGISTERED` y `BLOCKED_DOCUMENT`.
+- [x] *2026-12-10* **Eliminar `NEXT_PUBLIC_SANDBOX_SECRET`** y la llamada al
+      webhook desde el navegador (→ R-01). La confirmación sandbox es
+      `POST /orders/:orderId/payment/sandbox-confirm`, autenticada.
+- [x] *2026-12-10* Mapear `KYC_REQUIRED` con acceso a `/verificacion` (→ FE-E4).
+- [x] Alinear `NEXT_PUBLIC_API_URL` del ejemplo con el `PORT` real del backend
+      (→ R-09): ambos usan `3006`.
 
 ## 2 · Pantallas que faltan
 
 ### Viajero
 
-- [ ] **Verificación de identidad (KYC)**: subir documento (anverso, reverso) y
-      selfie, ver estado del expediente, reintentar si se pidió.
-      **Bloqueada por el backend**: no hay endpoint de carga de ficheros
-      (→ R-17).
+- [x] **Verificación de identidad (KYC)** en `/verificacion`: documento y selfie,
+      estado del expediente. *2026-12-10*: reenvío tras `RETRY_REQUESTED` con el
+      motivo visible, `storageKey` de `POST /uploads` propio (→ R-17).
 - [ ] Estado del expediente KYC visible en `/cuenta`.
 - [ ] Aviso claro en el espacio de viajar cuando falta KYC, antes de que intente
       reclamar.
 
 ### Administración
 
-- [ ] **Cola de revisión KYC**: listado por antigüedad, detalle del expediente con
-      visor de artefactos, decisión (aprobar / rechazar / pedir reintento) con
-      motivo obligatorio. *3 endpoints ya existen.*
-- [ ] **Blocklist de documentos**: búsqueda, bloqueo con motivo, desbloqueo.
-      *3 endpoints ya existen.* Ojo: la búsqueda actual del backend acepta el
-      número por query string (→ R-19); esperar el cambio a cuerpo.
-- [ ] **Perfil de riesgo del viajero**: historial, incidentes, tasa de éxito,
-      límite vigente e historial de ajustes. *1 endpoint ya existe.*
-- [ ] **Ajuste de límite del viajero** con motivo obligatorio. *1 endpoint ya
-      existe.* **Advertencia:** el backend no aplica el límite (→ R-05); mientras
-      siga así, esta pantalla debe indicar que el control **no está activo** o no
-      construirse.
+- [x] **Cola de revisión KYC** (`/admin/kyc`, `/admin/kyc/[caseId]`) con visor de
+      artefactos y decisión con motivo. *2026-12-10*: `KYC_CASE_ALREADY_RESOLVED`
+      mapeado (→ R-18).
+- [x] **Blocklist de documentos** (`/admin/blocklist`). *2026-12-10*: búsqueda por
+      cuerpo (→ R-19).
+- [x] **Perfil de riesgo del viajero** (`/admin/viajeros/[travelerProfileId]`).
+      *2026-12-10*: gate corregido a `RIESGO_LEGAL`.
+- [x] **Ajuste de límite del viajero** con motivo obligatorio. El backend aplica
+      el límite (→ R-05) y la UI mapea `TRAVELER_LIMIT_EXCEEDED`.
+- [x] Búsqueda de usuarios por documento por cuerpo (→ R-19), ficha de usuario y
+      roles de equipo (`/admin/equipo`).
 - [ ] Dashboard de KPI *(el backend no lo tiene todavía)*.
 - [ ] Consulta de auditoría *(el backend no lo tiene todavía)*.
 - [ ] Gestión de corredores *(el backend no lo tiene todavía)*.
 - [ ] Curaduría: edición, reactivación y listado de inactivos *(el backend no lo
       tiene todavía)*.
-- [ ] Motivo obligatorio al suspender o reactivar usuarios *(requiere cambio en la
-      API)*.
+- [x] Motivo obligatorio al suspender (reactivar: opcional).
 
 ## 3 · Contrato y errores
 
-- [ ] Mapear los códigos que hoy caen en el mensaje genérico:
+- [x] *2026-12-10* Mapear los códigos que caían en el mensaje genérico:
       `KYC_REQUIRED`, `PROFILE_INCOMPLETE`, `BUYER_PROFILE_REQUIRED`,
       `CORRIDOR_NOT_ENABLED`, `BLOCKED_DOCUMENT`, `DOCUMENT_ALREADY_REGISTERED`,
       `TRAVELER_PROFILE_REQUIRED`, `ORDER_NOT_COMPATIBLE`,
-      `DISPUTE_ALREADY_OPEN`, `ALREADY_RATED`.
+      `DISPUTE_ALREADY_OPEN`, `ALREADY_RATED`, además de
+      `TRAVELER_LIMIT_EXCEEDED`, `KYC_ARTIFACT_NOT_FOUND` y
+      `KYC_CASE_ALREADY_RESOLVED`.
 - [ ] Mostrar el `requestId` en las pantallas de error irrecuperable: la API ya
       lo entrega y es lo que hace útil un reporte de soporte.
-- [ ] Paginación en los listados en cuanto la API la soporte de verdad (→ R-06):
+- [ ] Paginación en la UI de los listados que la API ya pagina con
+      `meta.nextCursor` (→ R-06/R-45, backend resuelto 2026-12-10):
       encargos del viajero, notificaciones, y todos los de administración.
 - [ ] Decidir y ejecutar la generación de tipos desde el OpenAPI de la API
       (→ FE-14 en [03-decisiones.md](03-decisiones.md)).
 
 ## 4 · Sesión y seguridad
 
-- [ ] Serializar el refresh **entre pestañas** con `navigator.locks` o un mutex en
-      `localStorage`, y propagar el token nuevo con `BroadcastChannel` (→ R-07).
+- [x] *2026-12-10* Serializar el refresh **entre pestañas** con `navigator.locks`
+      y propagar el token nuevo con `BroadcastChannel` (→ R-07).
 - [ ] Revisar si el refresh debe pasar a cookie `HttpOnly` (implica CSRF y cambio
       del modelo de sesión; decisión conjunta con el backend).
-- [ ] Auditar que ninguna variable `NEXT_PUBLIC_*` contenga algo sensible, y
-      dejarlo como comprobación de la lista previa a despliegue.
+- [~] Auditar que ninguna variable `NEXT_PUBLIC_*` contenga algo sensible.
+      *2026-12-10*: revisado `.env.local.example` (solo URL de API, WhatsApp de
+      soporte y dirección del hub); falta dejarlo en la lista previa a despliegue.
 
 ## 5 · Producto y contenido
 
-- [ ] **Reescribir el copy de la landing** según el modelo vigente (→ R-27):
-      - el viajero **elige** los encargos; no hay asignación automática
-      - no hay capacidad de viaje
-      - solo el comprador califica (más el operador al recibir en hub)
-- [ ] Decidir qué se muestra de la dirección de recepción (→ R-30) y ajustar el
-      detalle de pedido y los textos legales.
+- [x] *2026-12-10* **Reescribir el copy de la landing** según el modelo vigente
+      (→ R-27); también onboarding, nuevo pedido, toasts de viaje y calificación.
+- [x] *2026-12-10* La dirección de recepción no se muestra al comprador (→ R-30);
+      solo la ve Operaciones.
 - [ ] Resolver el nombre del producto y barrer los ~40 textos visibles
       (→ FE-E7).
 - [ ] Decidir si se internacionaliza; si sí, extraer el copy a ficheros de
@@ -98,19 +92,24 @@ Convención: `[ ]` abierto · `[~]` en curso · `[x]` cerrado con fecha.
 
 ## 6 · Calidad
 
-- [ ] **Elegir e instalar infraestructura de pruebas** (→ R-38, FE-E1).
-      Recomendación: Vitest + Testing Library para unidades, Playwright para e2e.
+- [x] *2026-12-10* **Infraestructura de pruebas unitarias**: Vitest 3
+      (`vitest.config.mts`, entorno `node`) (→ R-38, FE-E1). Pendiente: Testing
+      Library para componentes y Playwright para e2e.
 - [ ] e2e: registro y login.
 - [ ] e2e: crear encargo y verlo en la lista.
 - [ ] e2e: publicar viaje, ver encargos disponibles, reclamar.
-- [ ] unit: `order-status.ts` (`happyPathIndex` y `buyerActions`) con los casos
-      documentados del backend (→ FE-E2).
+- [x] *2026-12-10* unit: `order-status.ts` (`happyPathIndex` y `buyerActions`)
+      (→ FE-E2).
+- [x] *2026-12-10* unit: esquema de registro (`registerFormSchema`,
+      `toRegisterInput`).
+- [x] *2026-12-10* unit: `describeNotification`.
 - [ ] unit: cliente HTTP — refresh *single-flight*, reintento único, mapeo de
       `ApiError`.
 - [ ] Pruebas de los componentes con lógica condicional por rol o por flujo.
-- [ ] Añadir `typecheck` como script de `package.json` (hoy hay que recordar
-      `npx tsc --noEmit`).
-- [ ] Pipeline de CI: `lint` + `tsc --noEmit` + pruebas.
+- [x] *2026-12-10* Scripts `typecheck`, `test` y `test:watch` en `package.json`.
+- [x] *2026-12-10* Pipeline de CI (`.github/workflows/ci.yml`): `lint` +
+      `tsc --noEmit` + pruebas. Sin `build` (necesita salida a internet por las
+      fuentes remotas).
 - [ ] Regla de lint que prohíba hex inline (→ FE-02: hoy la regla existe solo en
       la cabeza de quien revisa).
 
@@ -143,7 +142,16 @@ Convención: `[ ]` abierto · `[~]` en curso · `[x]` cerrado con fecha.
 
 ---
 
-## Cerrados en esta revisión
+## Cerrados
+
+- [x] *2026-12-10* Contraseña 8–128 en registro y login (→ R-47).
+- [x] *2026-12-10* Correcciones de la revisión de plataforma en la UI: R-01,
+      R-02, R-07, R-27, R-29, R-30, R-40; adaptación a R-05, R-15, R-16, R-17,
+      R-18, R-19, R-35 y a la notificación `ASSIGNMENT_CANCELLED`.
+- [x] *2026-12-10* Gate de `/admin/viajeros/*` alineado con `RIESGO_LEGAL`.
+- [x] *2026-12-10* Estados de error en `/notificaciones` y `/verificacion`.
+- [x] *2026-12-10* Documentación de módulos: ficha nueva [kyc.md](../modulos/kyc.md)
+      y fichas actualizadas.
 
 - [x] *2026-08-27* Documentación reestructurada: índice, proyecto y ficha por
       módulo.

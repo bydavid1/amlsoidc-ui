@@ -19,22 +19,24 @@ npm run dev
 
 | Variable | Qué es |
 |----------|--------|
-| `NEXT_PUBLIC_API_URL` | Base de la API, con `/api/v1`. **Debe coincidir con el `PORT` real del backend** |
+| `NEXT_PUBLIC_API_URL` | Base de la API vista desde el **navegador**, con `/api/v1`. Debe coincidir con el `PORT` real del backend |
+| `API_URL` | Base de la API vista desde el **servidor de Next** (Server Components, hoy solo la landing). En Docker, el nombre del servicio. Sin ella se usa `NEXT_PUBLIC_API_URL` (→ R-40) |
 | `NEXT_PUBLIC_SUPPORT_WHATSAPP` | Teléfono del botón de soporte |
 | `NEXT_PUBLIC_HUB_ADDRESS` | Dirección del hub que se muestra al viajero |
-| `NEXT_PUBLIC_SANDBOX_SECRET` | ⚠️ **Secreto expuesto al navegador. No debería existir** (→ R-01) |
+
+`NEXT_PUBLIC_SANDBOX_SECRET` se eliminó el 2026-12-10 (→ R-01): si la tienes en
+tu `.env.local`, bórrala.
 
 > **Todo lo que empieza con `NEXT_PUBLIC_` se compila dentro del bundle** y es
 > visible para cualquier usuario. Nunca pongas un secreto ahí.
 
 ### Avisos de puertos y CORS
 
-- El backend por defecto usa `PORT=3000` y Next también: **uno de los dos hay que
-  moverlo.** Recomendación: `PORT=3006` en el backend.
+- El backend usa `PORT=3006` (`.env.example`) y Next `3000`.
 - El origen real del frontend tiene que estar en `CORS_ORIGINS` del backend, o
   todas las peticiones fallarán por CORS.
-- El `.env.local.example` apunta a `3006`; el `.env.example` del backend dice
-  `3000`. Es una incoherencia conocida (→ R-09).
+- El `.env.local.example` y el `.env.example` del backend coinciden en `3006`
+  (→ R-09).
 
 ## 2. Comandos
 
@@ -43,14 +45,18 @@ npm run dev        # desarrollo
 npm run build      # build de producción
 npm run start      # servir el build
 npm run lint       # eslint (eslint-config-next)
-npx tsc --noEmit   # comprobación de tipos (NO hay script propio)
+npm run typecheck  # tsc --noEmit
+npm test           # Vitest, una pasada (src/**/*.test.ts)
+npm run test:watch # Vitest en modo observación
 ```
 
-**No hay ningún script de test** ni infraestructura de pruebas (→ R-38).
+Pruebas: Vitest 3 con entorno `node` (`vitest.config.mts`), solo unitarias de
+funciones puras. No hay Testing Library ni e2e. CI
+(`.github/workflows/ci.yml`) ejecuta lint, tipos y pruebas.
 
 > `npm run build` puede fallar en entornos sin salida a internet, porque
 > `src/app/layout.tsx` carga Inter y JetBrains Mono desde Google Fonts. Para
-> verificar cambios usa `npx tsc --noEmit` y `npm run lint`.
+> verificar cambios usa `npx tsc --noEmit`, `npm run lint` y `npm test`.
 
 ## 3. Estructura
 
@@ -95,7 +101,8 @@ Regla de ubicación:
 
 - **Toda** llamada pasa por `apiGet` / `apiPost` / `apiPatch` de
   `lib/api/client`. Nunca `fetch` ni `axios` directo desde un componente (la
-  única excepción actual es la página de checkout sandbox, y es parte de R-01).
+  única excepción es la consulta de corredores de la landing, un Server
+  Component que usa `API_URL`).
 - **Toda** respuesta se parsea con un esquema de Zod en `features/*/api.ts`. Si
   el contrato cambia, tiene que fallar ahí.
 - Los nombres de estado del backend **no se renombran** en la lógica: solo se
@@ -121,8 +128,8 @@ Regla de ubicación:
   400 que el usuario no entiende.
 - Los errores `VALIDATION_ERROR` del backend traen `details[{field, errors}]`:
   mapéalos a los campos del formulario en lugar de mostrar un toast genérico.
-  *(El formulario de registro solo mapea `email` y `password`, y por eso R-02 es
-  invisible para el usuario.)*
+  *(No mapearlos es lo que hizo invisible R-02. Los objetos anidados llegan como
+  `field: "identityDocument"` con `errors` vacío: ver `register-form.tsx`.)*
 
 ### Estilos
 
@@ -168,15 +175,15 @@ Cada pantalla define:
 | Llamar a la API sin pasar por `lib/api/client` | Te saltas el envelope, el refresh y el manejo de errores |
 | Tratar un `409` como bug | Es el estado que cambió: refresca |
 | Copiar los límites del formulario "a ojo" | Deben ser los del DTO del backend |
-| Asumir que un listado pagina | Solo `/orders` y `/trips` tienen cursor real (→ R-06) |
-| Usar `NEXT_PUBLIC_API_URL` desde un Server Component | Es una URL de navegador; en un contenedor `localhost` no es la API (→ R-40) |
+| Asumir que un listado de la UI muestra todo | La API pagina todos los listados con `meta.nextCursor` (R-06/R-45); la UI solo carga más páginas en `/orders` y `/trips` |
+| Usar `NEXT_PUBLIC_API_URL` desde un Server Component | Es una URL de navegador; en el servidor usa `API_URL` (→ R-40) |
 | Hex inline "solo esta vez" | Rompe el design system y no hay linter que lo detecte |
 | Duplicar la lógica de estados | La autoridad es el backend; `order-status.ts` es un espejo |
 
 ## 7. Antes de decir "listo"
 
 ```bash
-npx tsc --noEmit && npm run lint
+npx tsc --noEmit && npm run lint && npm test
 ```
 
 - [ ] ¿Los cuatro estados de pantalla están cubiertos?

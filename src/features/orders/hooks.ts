@@ -45,32 +45,24 @@ function useOrderAction(action: (orderId: string) => Promise<unknown>, successMe
       void queryClient.invalidateQueries({ queryKey: ["orders", "list"] });
     },
     onError: (error, orderId) => {
-      if (error instanceof ApiError && error.code === "PAYMENT_REQUIRED") {
-        toast.error("Primero paga el servicio de Bringo (botón Pagar servicio).");
-        return;
-      }
-      if (error instanceof ApiError && error.code === "RECEIVING_ADDRESS_MISSING") {
-        toast.error("El viajero aún no registra su dirección de recepción.");
+      if (error instanceof ApiError && error.code === "BUYER_PROFILE_REQUIRED") {
+        toast.error("Activa el perfil de comprador para operar pedidos.");
         return;
       }
       if (error instanceof ApiError && error.status === 409) {
-        toast.error("El pedido cambió de estado. Actualizamos la información.");
+        toast.error("El pedido cambió de estado. Se actualizó la información.");
         void queryClient.invalidateQueries({ queryKey: ["orders", "detail", orderId] });
         return;
       }
-      toast.error("No pudimos completar la acción. Intenta de nuevo.");
+      toast.error("No se pudo completar la acción. Intenta de nuevo.");
     },
   });
-}
-
-export function useConfirmPurchase() {
-  return useOrderAction(ordersApi.confirmPurchase, "Compra confirmada — avisamos al viajero.");
 }
 
 export function useConfirmDelivery() {
   return useOrderAction(
     ordersApi.confirmDelivery,
-    "¡Entrega confirmada! Ya puedes calificar al viajero.",
+    "Entrega confirmada. Ya puedes calificar el pedido.",
   );
 }
 

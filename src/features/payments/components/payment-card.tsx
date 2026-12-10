@@ -9,8 +9,9 @@ const PAYABLE = new Set(["ASSIGNED", "SOURCING", "IN_TRANSIT", "READY_FOR_DELIVE
 
 /**
  * Pago del pedido (docs/design/10-pagos.md): producto + servicio, se paga
- * tras el claim y ANTES de confirmar la compra del producto. El buyer ve el
- * monto total, nunca el desglose viajero/Bringo/producto.
+ * tras el claim y es requisito para que se registre la compra del producto
+ * (la registra el viajero en el Flujo A u Operaciones en B/C; nunca el
+ * comprador). El buyer ve el monto total, nunca el desglose.
  */
 export function PaymentCard({ orderId, orderStatus }: { orderId: string; orderStatus: string }) {
   const relevant = PAYABLE.has(orderStatus);
@@ -32,7 +33,7 @@ export function PaymentCard({ orderId, orderStatus }: { orderId: string; orderSt
               <span className="number-display !text-[13px]">
                 ${payment.data?.amount.toFixed(2)} {payment.data?.currency}
               </span>
-              {" · "}ya puedes confirmar la compra del producto
+              {" · "}pago retenido por la Plataforma
             </p>
           </div>
         </CardContent>
@@ -50,8 +51,8 @@ export function PaymentCard({ orderId, orderStatus }: { orderId: string; orderSt
           <div>
             <p className="title-sm text-ink">Paga tu pedido</p>
             <p className="caption text-body-text">
-              Requerido antes de confirmar tu compra. Cubre el producto, el
-              viaje y la entrega de Bringo.
+              Requerido para la compra del producto. Incluye producto,
+              transporte y entrega.
             </p>
           </div>
         </div>

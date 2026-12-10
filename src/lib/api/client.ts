@@ -28,7 +28,7 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
-// -------- refresh single-flight --------
+// -------- refresh single-flight (por pestaña) + lock entre pestañas (R-07) --------
 let refreshInFlight: Promise<boolean> | null = null;
 
 export interface AuthPayload {
@@ -37,22 +37,79 @@ export interface AuthPayload {
   refreshToken: string;
 }
 
-async function refreshSession(): Promise<boolean> {
-  const refreshToken = tokenStore.getRefresh();
-  if (!refreshToken) return false;
-  try {
-    // axios "crudo" (sin interceptores) para no recursar
-    const res = await axios.post<ApiEnvelope<AuthPayload>>(`${BASE_URL}/auth/refresh`, {
-      refreshToken,
-    });
-    tokenStore.setSession(res.data.data.accessToken, res.data.data.refreshToken);
-    return true;
-  } catch {
-    // refresh inválido/expirado/reusado → sesión terminada
-    tokenStore.clear();
-    notifySessionExpired();
-    return false;
+/**
+ * El refresh token vive en localStorage y lo comparten todas las pestañas.
+ * La rotación del backend es condicional (R-21): si dos refresh llegan con el
+ * MISMO token, el segundo recibe 401 REFRESH_TOKEN_REUSED y se revoca la
+ * familia completa (sesión cerrada en todas las pestañas). Para evitarlo:
+ * 1) la rotación se serializa entre pestañas con la Web Locks API;
+ * 2) dentro del lock se RELEE el refresh token de localStorage (otra pestaña
+ *    pudo rotarlo): nunca se reenvía un token ya consumido;
+ * 3) la pestaña que rota difunde el access token nuevo por BroadcastChannel,
+ *    y las demás lo adoptan sin volver a rotar.
+ */
+const REFRESH_LOCK_NAME = "bringo.auth.refresh";
+const AUTH_CHANNEL_NAME = "bringo.auth";
+
+interface RotatedMessage {
+  type: "rotated";
+  accessToken: string;
+  refreshToken: string;
+}
+
+const authChannel: BroadcastChannel | null =
+  typeof window !== "undefined" && typeof BroadcastChannel !== "undefined"
+    ? new BroadcastChannel(AUTH_CHANNEL_NAME)
+    : null;
+
+authChannel?.addEventListener("message", (event: MessageEvent<RotatedMessage>) => {
+  const message = event.data;
+  // solo se adopta si el refresh persistido coincide (no es un mensaje viejo)
+  if (message?.type === "rotated" && tokenStore.getRefresh() === message.refreshToken) {
+    tokenStore.setAccess(message.accessToken);
   }
+});
+
+async function withRefreshLock(work: () => Promise<boolean>): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.locks?.request) {
+    // el lock se libera cuando la promesa de `work` termina
+    return await navigator.locks.request(REFRESH_LOCK_NAME, work);
+  }
+  // sin Web Locks (navegadores antiguos): se mantiene el single-flight por pestaña
+  return work();
+}
+
+async function refreshSession(): Promise<boolean> {
+  const startingRefresh = tokenStore.getRefresh();
+  const startingAccess = tokenStore.getAccess();
+  if (!startingRefresh) return false;
+
+  return withRefreshLock(async () => {
+    const currentRefresh = tokenStore.getRefresh();
+    if (!currentRefresh) return false; // otra pestaña cerró la sesión
+
+    // otra pestaña rotó mientras esperábamos el lock y ya nos difundió su access token
+    const currentAccess = tokenStore.getAccess();
+    if (currentRefresh !== startingRefresh && currentAccess && currentAccess !== startingAccess) {
+      return true;
+    }
+
+    try {
+      // axios "crudo" (sin interceptores) para no recursar
+      const res = await axios.post<ApiEnvelope<AuthPayload>>(`${BASE_URL}/auth/refresh`, {
+        refreshToken: currentRefresh,
+      });
+      const { accessToken, refreshToken } = res.data.data;
+      tokenStore.setSession(accessToken, refreshToken);
+      authChannel?.postMessage({ type: "rotated", accessToken, refreshToken } satisfies RotatedMessage);
+      return true;
+    } catch {
+      // refresh inválido/expirado/reusado → sesión terminada
+      tokenStore.clear();
+      notifySessionExpired();
+      return false;
+    }
+  });
 }
 
 function refreshOnce(): Promise<boolean> {

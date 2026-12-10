@@ -58,8 +58,9 @@ system.
 | `features/payments` | Checkout y estado del pago | [modulos/payments.md](modulos/payments.md) |
 | `features/catalog` | Productos recomendados | [modulos/catalog.md](modulos/catalog.md) |
 | `features/geography` | Catálogos de países, ciudades y corredores | [modulos/geography.md](modulos/geography.md) |
-| `features/notifications` | Bandeja y narrativa de notificaciones | [modulos/notifications.md](modulos/notifications.md) |
+| `features/notifications` | Bandeja y texto de notificaciones | [modulos/notifications.md](modulos/notifications.md) |
 | `features/incidents` + `features/ratings` | Reportar problema y calificar | [modulos/incidents-ratings.md](modulos/incidents-ratings.md) |
+| `features/kyc` + `features/uploads` | Verificación de identidad del viajero y subida de archivos | [modulos/kyc.md](modulos/kyc.md) |
 | `features/admin` + `(admin)` | Consola de operación | [modulos/admin.md](modulos/admin.md) |
 
 Mapa de dependencias y espejo con los módulos del backend:

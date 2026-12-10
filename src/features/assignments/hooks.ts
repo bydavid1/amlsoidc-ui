@@ -29,28 +29,49 @@ export function useClaimOrder(tripId: string) {
   return useMutation({
     mutationFn: (orderId: string) => assignmentsApi.claim(tripId, orderId),
     onSuccess: () => {
-      toast.success("¡Encargo reclamado! Coordina la recepción del paquete.");
+      toast.success("Encargo reclamado.");
       void queryClient.invalidateQueries({ queryKey: ["assignments"] });
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.code === "KYC_REQUIRED") {
-        toast.error("Necesitás verificar tu identidad antes de aceptar tu primer encargo.", {
-          action: { label: "Verificar ahora", onClick: () => router.push("/verificacion") },
-          duration: 8000,
-        });
-        return;
+      if (error instanceof ApiError) {
+        switch (error.code) {
+          case "KYC_REQUIRED":
+            toast.error("Verificación de identidad requerida para reclamar el primer encargo.", {
+              action: { label: "Verificar identidad", onClick: () => router.push("/verificacion") },
+              duration: 8000,
+            });
+            return;
+          case "TRAVELER_LIMIT_EXCEEDED":
+            // R-05: el valor del encargo supera el límite asignado al viajero por Operaciones
+            toast.error("El valor de este encargo supera el límite asignado a tu cuenta.");
+            void queryClient.invalidateQueries({ queryKey: ["assignments", "available", tripId] });
+            return;
+          case "BLOCKED_DOCUMENT":
+            toast.error("Tu documento de identidad no está habilitado. Contacta a soporte.");
+            return;
+          case "TRAVELER_PROFILE_REQUIRED":
+            toast.error("Activa el perfil de viajero para reclamar encargos.");
+            return;
+          case "TRIP_NOT_OPEN":
+            toast.error("El viaje debe estar publicado para reclamar encargos.");
+            void queryClient.invalidateQueries({ queryKey: ["trips"] });
+            return;
+          case "ORDER_ALREADY_TAKEN":
+            toast.error("Otro viajero reclamó este encargo primero.");
+            void queryClient.invalidateQueries({ queryKey: ["assignments"] });
+            return;
+          case "ORDER_NOT_COMPATIBLE":
+            toast.error("Este encargo no es compatible con la ruta o la fecha del viaje.");
+            void queryClient.invalidateQueries({ queryKey: ["assignments"] });
+            return;
+        }
+        if (error.status === 409) {
+          toast.error("Este encargo ya no está disponible.");
+          void queryClient.invalidateQueries({ queryKey: ["assignments"] });
+          return;
+        }
       }
-      if (error instanceof ApiError && error.code === "ORDER_ALREADY_TAKEN") {
-        toast.error("Otro viajero tomó este encargo primero.");
-        void queryClient.invalidateQueries({ queryKey: ["assignments"] });
-        return;
-      }
-      if (error instanceof ApiError && error.status === 409) {
-        toast.error("Este encargo ya no está disponible.");
-        void queryClient.invalidateQueries({ queryKey: ["assignments"] });
-        return;
-      }
-      toast.error("No pudimos reclamar el encargo.");
+      toast.error("No se pudo reclamar el encargo.");
     },
   });
 }
@@ -67,12 +88,21 @@ function useAssignmentAction(
       void queryClient.invalidateQueries({ queryKey: ["assignments"] });
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 409) {
-        toast.error("El encargo cambió de estado. Actualizamos la información.");
+      if (error instanceof ApiError && error.code === "PAYMENT_REQUIRED") {
+        toast.error("El comprador aún no ha pagado el pedido.");
         void queryClient.invalidateQueries({ queryKey: ["assignments"] });
         return;
       }
-      toast.error("No pudimos completar la acción.");
+      if (error instanceof ApiError && error.code === "RECEIVING_ADDRESS_MISSING") {
+        toast.error("Registra la dirección de recepción antes de continuar.");
+        return;
+      }
+      if (error instanceof ApiError && error.status === 409) {
+        toast.error("El encargo cambió de estado. Se actualizó la información.");
+        void queryClient.invalidateQueries({ queryKey: ["assignments"] });
+        return;
+      }
+      toast.error("No se pudo completar la acción.");
     },
   });
 }
@@ -81,7 +111,7 @@ export function useMarkReceived() {
   return useAssignmentAction(assignmentsApi.markReceived, "Paquete marcado como recibido.");
 }
 export function useMarkInTransit() {
-  return useAssignmentAction(assignmentsApi.markInTransit, "¡Buen viaje! El comprador fue notificado.");
+  return useAssignmentAction(assignmentsApi.markInTransit, "Encargo marcado en tránsito.");
 }
 export function useConfirmPurchase() {
   return useAssignmentAction(assignmentsApi.confirmPurchase, "Compra confirmada.");
@@ -89,14 +119,14 @@ export function useConfirmPurchase() {
 export function useConfirmDirectDelivery() {
   return useAssignmentAction(
     assignmentsApi.confirmDirectDelivery,
-    "Entrega confirmada. El comprador ya puede darla por recibida.",
+    "Entrega registrada.",
   );
 }
 export function useSetReceivingAddress() {
   return useAssignmentAction2(
     (vars: { id: string; addressLine: string }) =>
       assignmentsApi.setReceivingAddress(vars.id, vars.addressLine),
-    "Dirección registrada. El comprador ya puede enviar el producto.",
+    "Dirección de recepción registrada.",
   );
 }
 
@@ -111,8 +141,13 @@ function useAssignmentAction2<TVars>(
       toast.success(successMessage);
       void queryClient.invalidateQueries({ queryKey: ["assignments"] });
     },
-    onError: () => {
-      toast.error("No pudimos completar la acción.");
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        toast.error("El encargo cambió de estado. Se actualizó la información.");
+        void queryClient.invalidateQueries({ queryKey: ["assignments"] });
+        return;
+      }
+      toast.error("No se pudo completar la acción.");
     },
   });
 }

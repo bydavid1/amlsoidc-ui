@@ -5,6 +5,14 @@ import { useRef } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { UploadedFile, useUploadFile } from "@/features/uploads/api";
+import { ApiError } from "@/lib/api/types";
+
+/** Códigos de `POST /uploads` → mensaje. */
+const UPLOAD_ERROR_MESSAGES: Record<string, string> = {
+  FILE_TOO_LARGE: "El archivo supera el tamaño máximo permitido.",
+  UNSUPPORTED_FILE_TYPE: "Formato no admitido. Usa JPEG, PNG o WEBP.",
+  FILE_REQUIRED: "Selecciona un archivo.",
+};
 
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
@@ -45,12 +53,16 @@ export function DocumentUploadField({
           event.target.value = "";
           if (!file) return;
           if (!ALLOWED_MIME_TYPES.has(file.type)) {
-            toast.error("Solo se aceptan fotos JPEG, PNG o WEBP.");
+            toast.error(UPLOAD_ERROR_MESSAGES.UNSUPPORTED_FILE_TYPE);
             return;
           }
           upload.mutate(file, {
             onSuccess: (uploaded) => onChange(uploaded),
-            onError: () => toast.error("No pudimos subir la foto. Intentá de nuevo."),
+            onError: (error) =>
+              toast.error(
+                (error instanceof ApiError && UPLOAD_ERROR_MESSAGES[error.code]) ||
+                  "No se pudo subir el archivo. Intenta de nuevo.",
+              ),
           });
         }}
       />
@@ -60,7 +72,7 @@ export function DocumentUploadField({
             <Check className="size-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="body-sm truncate font-medium text-ink">Foto lista</p>
+            <p className="body-sm truncate font-medium text-ink">Archivo cargado</p>
             <p className="caption text-muted-foreground">
               {value.mimeType} · {formatBytes(value.sizeBytes)}
             </p>

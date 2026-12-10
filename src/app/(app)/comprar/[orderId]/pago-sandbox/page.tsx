@@ -2,48 +2,30 @@
 
 import { CircleDollarSign } from "lucide-react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
-import { toast } from "sonner";
+import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { useConfirmSandboxPayment } from "@/features/payments/api";
 
 /**
  * Checkout SANDBOX (solo desarrollo/piloto sin pasarela): simula la página
- * de pago del proveedor. La pasarela real reemplaza esta URL sin tocar nada más.
+ * de pago del proveedor. La resolución va por un endpoint autenticado del
+ * comprador (`POST /orders/:id/payment/sandbox-confirm`); el navegador no
+ * conoce ningún secreto del webhook (R-01). La pasarela real reemplaza esta URL.
  */
 function SandboxCheckout() {
   const params = useParams<{ orderId: string }>();
   const search = useSearchParams();
   const router = useRouter();
-  const [busy, setBusy] = useState(false);
+  const confirm = useConfirmSandboxPayment(params.orderId);
 
-  const ref = search.get("ref");
   const amount = search.get("amount");
   const currency = search.get("currency") ?? "USD";
 
-  async function resolve(approved: boolean) {
-    setBusy(true);
-    try {
-      const res = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/payments/webhook/sandbox`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-sandbox-signature": process.env.NEXT_PUBLIC_SANDBOX_SECRET ?? "",
-          },
-          body: JSON.stringify({ providerRef: ref, approved }),
-        },
-      );
-      if (!res.ok) throw new Error("webhook failed");
-      toast[approved ? "success" : "error"](
-        approved ? "Pago aprobado (sandbox)" : "Pago rechazado (sandbox)",
-      );
-      router.replace(`/comprar/${params.orderId}`);
-    } catch {
-      toast.error("El sandbox no pudo procesar el pago.");
-      setBusy(false);
-    }
+  function resolve(approved: boolean) {
+    confirm.mutate(approved, {
+      onSuccess: () => router.replace(`/comprar/${params.orderId}`),
+    });
   }
 
   return (
@@ -60,12 +42,12 @@ function SandboxCheckout() {
             <p className="display-sm text-ink">
               ${Number(amount ?? 0).toFixed(2)} {currency}
             </p>
-            <p className="body-sm text-body-text">Pedido Bringo (producto + servicio)</p>
+            <p className="body-sm text-body-text">Total del pedido (producto + servicio)</p>
           </div>
           <div className="space-y-3">
             <Button
               className="h-12 w-full rounded-full font-semibold"
-              disabled={busy || !ref}
+              disabled={confirm.isPending}
               onClick={() => resolve(true)}
             >
               Aprobar pago
@@ -73,7 +55,7 @@ function SandboxCheckout() {
             <Button
               variant="secondary"
               className="h-12 w-full rounded-full font-semibold text-semantic-down"
-              disabled={busy || !ref}
+              disabled={confirm.isPending}
               onClick={() => resolve(false)}
             >
               Rechazar pago

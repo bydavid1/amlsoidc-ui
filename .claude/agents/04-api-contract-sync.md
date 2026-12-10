@@ -34,9 +34,8 @@ dudas, lee el controlador y el DTO.
 Compruébalo en `../../docs/01-integracion.md` §7. Si no existe, la respuesta no es
 inventarlo ni simularlo: es decir que **falta en la API** y qué haría falta.
 
-De los 63 endpoints de la API, **8 no tienen ninguna superficie**: cola de KYC
-(3), blocklist (3), perfil de riesgo del viajero, ajuste de límite. Y
-`POST /kyc/traveler/cases` tampoco se consume.
+A 2026-12-10 la UI consume todos los endpoints de administración (34) y los de
+KYC del viajero. Inventario en `docs/proyecto/01-estado-actual.md`.
 
 # El envelope
 
@@ -53,9 +52,11 @@ Los helpers de `lib/api/client` extraen `data`:
 | `apiGetWithMeta<T>` | Cuando hace falta `meta.nextCursor` |
 | `apiPost<T>` | Acciones; tolera 204 sin cuerpo |
 | `apiPatch<T>` | Actualizaciones |
+| `apiPut<T>` | Reemplazos |
+| `apiUpload<T>` | `multipart/form-data` (`POST /uploads`) |
 
-**Ninguna llamada fuera de `lib/api/client`.** (La única excepción actual es la
-página de checkout sandbox, y es parte de R-01.)
+**Ninguna llamada fuera de `lib/api/client`.** (La única excepción es la consulta
+de corredores de la landing, un Server Component que usa `API_URL`.)
 
 # Esquemas Zod: la regla y sus matices
 
@@ -78,24 +79,15 @@ Usa `z.coerce.number()` para los importes: el backend los serializa desde
 
 ### Ya mapeados
 
-`UNAUTHENTICATED` (cliente HTTP), `INVALID_CREDENTIALS`, `USER_SUSPENDED`,
-`RATE_LIMITED`, `EMAIL_ALREADY_REGISTERED`, `VALIDATION_ERROR`,
-`PAYMENT_REQUIRED`, `RECEIVING_ADDRESS_MISSING`, `ORDER_ALREADY_TAKEN`,
-`ALREADY_PAID`, y el genérico de `409`.
+Tabla completa por flujo en `docs/proyecto/01-estado-actual.md` ("Manejo de
+errores por código"). Incluye, desde el 2026-12-10, `KYC_REQUIRED`,
+`TRAVELER_LIMIT_EXCEEDED`, los códigos de documento de identidad, los de KYC y
+subida de archivos, y los de creación de pedido y viaje.
 
-### Sin mapear (caen en "algo falló")
+### Sin mapear (caen en el genérico o en el aviso de `409`)
 
-`KYC_REQUIRED` · `PROFILE_INCOMPLETE` · `BUYER_PROFILE_REQUIRED` ·
-`TRAVELER_PROFILE_REQUIRED` · `CORRIDOR_NOT_ENABLED` ·
-`CITY_NOT_IN_DESTINATION_COUNTRY` · `BLOCKED_DOCUMENT` ·
-`DOCUMENT_ALREADY_REGISTERED` · `DOCUMENT_INVALID` · `ORDER_NOT_COMPATIBLE` ·
-`ORDER_NOT_CANCELLABLE` · `TRIP_NOT_OPEN` · `TRIP_ARRIVAL_IN_PAST` ·
-`DISPUTE_ALREADY_OPEN` · `ALREADY_RATED` · `ORDER_NOT_RATEABLE` ·
-`PROCUREMENT_MANAGED_BY_BRINGO`
-
-**`KYC_REQUIRED` es el más grave:** un viajero que intenta reclamar su primer
-encargo recibe "No pudimos reclamar el encargo" sin ninguna pista de que necesita
-verificar su identidad — y sin pantalla donde hacerlo.
+`ORDER_NOT_CANCELLABLE` (llega como `409`) · `INVALID_CURSOR` (400; solo si se
+envía un cursor corrupto).
 
 ### `VALIDATION_ERROR`
 
@@ -107,25 +99,24 @@ fallo total del registro (R-02).
 
 | Divergencia | Detalle |
 |-------------|---------|
-| **R-02 (P0)** | `authApi.register` envía `{email, password}`; el DTO exige además `identityDocument`. **El registro falla siempre** |
-| **R-29** | `canConfirmPurchase` no comprueba el flujo de cumplimiento, pero el backend exige Flujo A |
-| **R-06** | Solo `/orders` y `/trips` paginan de verdad. El resto acepta `cursor` y lo **ignora** |
-| **R-15** | El filtro `status` de `/admin/orders` no se valida en el backend: un valor inválido devuelve **500** |
-| Límite de contraseña | El esquema replica 8–72; el 72 es herencia de bcrypt y el backend usa argon2 |
+| **R-06 / R-45** | El backend pagina todos los listados con `CursorPaginationDto`; la UI solo carga más páginas en `/orders` y `/trips` (deuda de UI) |
+
+Resueltas el 2026-12-10: R-02 (registro con `identityDocument`), R-29
+(`confirm-purchase` del comprador retirado), R-15 (filtro validado), R-47
+(contraseña 8–128 en registro y login).
 
 # Paginación: qué se puede y qué no
 
-| Endpoint | Cursor real |
-|----------|-------------|
-| `GET /orders` | ✅ |
-| `GET /trips` | ✅ |
-| `GET /assignments` | ❌ acepta `cursor` y lo ignora |
-| `GET /notifications` | ❌ |
-| Todo `/admin/*` | ❌ |
-| `GET /countries`, `/countries/:id/cities` | Offset (`page`, `pageSize`) |
+| Endpoint | Cursor real (`meta.nextCursor`) | UI |
+|----------|-------------------------------|----|
+| `GET /orders`, `GET /trips` | ✅ | `useInfiniteQuery` |
+| `GET /assignments`, `GET /notifications` | ✅ desde 2026-12-10 (R-06/R-45) | Solo primera página (deuda de UI) |
+| `GET /admin/orders`, `/admin/users`, `/admin/disputes`, `/admin/kyc/cases`, `/admin/identity/blocklist`, `/admin/payouts`, `/admin/refunds` | ✅ desde 2026-12-10 | Solo primera página (deuda de UI) |
+| `GET /countries`, `/countries/:id/cities` | Offset (`page`, `pageSize`) | `pageSize: 100` |
 
-**No construyas `useInfiniteQuery` sobre un endpoint sin cursor real**: devolverá
-siempre la primera página y el usuario verá un scroll infinito que repite.
+`data` sigue siendo un array; `meta.nextCursor` es `null` cuando no hay más. Un
+cursor corrupto devuelve `400 INVALID_CURSOR`. Para paginar en la UI, usa
+`apiGetWithMeta` + `useInfiniteQuery` con `getNextPageParam: (last) => last.nextCursor`.
 
 # Cuando propongas un cambio en la API
 

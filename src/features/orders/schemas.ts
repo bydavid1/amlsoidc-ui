@@ -49,7 +49,6 @@ export type TravelerPublic = z.infer<typeof travelerPublicSchema>;
 export const orderDetailSchema = orderSchema.extend({
   timeline: z.array(timelineEntrySchema),
   traveler: travelerPublicSchema.nullable(),
-  receivingAddress: z.string().nullable(),
 });
 export type OrderDetail = z.infer<typeof orderDetailSchema>;
 

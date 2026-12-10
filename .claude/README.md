@@ -34,9 +34,9 @@ frontend se hacía sin el contexto que el backend tenía documentado.
 | `frontend-lead` | Se construían pantallas contra endpoints sin verificar y sobre reglas de negocio no confirmadas |
 | `nextjs-developer` | Las convenciones del proyecto (Zod en la frontera, cuatro estados, mapeo de errores) estaban solo en la cabeza de quien las escribió |
 | `design-system-guardian` | **No hay linter que detecte un hex inline.** La regla más importante del sistema no tenía guardián |
-| `api-contract-sync` | R-02 (el registro caído) es exactamente una divergencia de contrato que nadie estaba vigilando |
+| `api-contract-sync` | R-02 (el registro caído hasta 2026-12-10) fue exactamente una divergencia de contrato que nadie estaba vigilando |
 | `ux-a11y-reviewer` | Hay flujos que bloquean al usuario sin decirle por qué, y cero auditoría de accesibilidad |
-| `frontend-reviewer` | **No hay ninguna prueba.** La revisión es la única red de seguridad |
+| `frontend-reviewer` | Solo hay pruebas unitarias; para componentes y flujos, la revisión es la única red de seguridad |
 
 ## Skills
 
@@ -70,28 +70,23 @@ contra un endpoint imaginario es la forma más cara de perder el tiempo aquí.
 1. **Cero lógica de negocio en el cliente.** La máquina de estados vive en el
    backend. Un `409` **no es un bug**: es el estado que cambió. Avisa e invalida.
 2. **El viajero elige los encargos.** No hay asignación automática, ni scoring, ni
-   capacidad de viaje, ni calificación mutua. **El copy de la landing sigue
-   prometiendo todo eso y está desactualizado** (→ R-27).
+   capacidad de viaje, ni calificación mutua. El copy de la UI se alineó el
+   2026-12-10 (→ R-27); aun así, no es especificación.
 3. **El flujo por defecto es el modelo hub (Flujo C)**, elegido por configuración
    global, no por umbral de monto. Las acciones disponibles cambian según el flujo.
-4. **Solo `/orders` y `/trips` paginan de verdad** (→ R-06).
+4. **Paginación:** el backend pagina con `meta.nextCursor` todos los listados con
+   `CursorPaginationDto` (R-06/R-45, 2026-12-10). En la UI solo `/orders` y
+   `/trips` cargan más páginas; el resto es deuda de UI.
 5. **Nada de secretos en `NEXT_PUBLIC_*`**: se compilan en el bundle. Ya pasó
-   (→ R-01).
-6. **No hay ninguna prueba** ni infraestructura de pruebas (→ R-38).
+   (→ R-01, resuelto 2026-12-10).
+6. **Solo pruebas unitarias** (Vitest, `npm test`); sin componentes ni e2e
+   (→ R-38).
 
-## Los dos huecos que condicionan la planificación
+## Huecos que condicionan la planificación (2026-12-10)
 
-- **R-02 (P0): el registro está caído.** `authApi.register` no envía el
-  `identityDocument` que la API exige, así que devuelve 400 siempre. Y el
-  formulario solo mapea errores de `email`/`password`, así que el usuario ve un
-  mensaje genérico. **Requiere decisión de producto.**
-- **`kyc` no tiene ninguna pantalla**, y hay **8 endpoints de administración sin
-  superficie**. Un viajero no puede reclamar su primer encargo, `KYC_REQUIRED` no
-  está mapeado, y no hay dónde enviar el expediente. El embudo de captación de
-  viajeros está bloqueado de punta a punta.
-
-Son lo que más valor desbloquea. Si el trabajo que se pide no toca ninguno de los
-dos, conviene decirlo.
+R-02 (registro) y el embudo de KYC se resolvieron el 2026-12-10. Lo abierto:
+paginación en la UI de los listados que el backend ya pagina, y e2e de los
+flujos principales. Ver `docs/proyecto/05-pendientes.md`.
 
 ## Relación con el equipo del backend
 

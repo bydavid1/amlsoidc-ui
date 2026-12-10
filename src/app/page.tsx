@@ -22,13 +22,24 @@ interface Corridor {
   destination: { iso2: string; name: string };
 }
 
+/**
+ * Server Component: usa `API_URL` (URL de la API vista desde el servidor de Next).
+ * `NEXT_PUBLIC_API_URL` es una URL de navegador y solo queda como respaldo (R-40).
+ */
 async function fetchCorridors(): Promise<Corridor[]> {
-  const base = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3006/api/v1";
+  const base =
+    process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3006/api/v1";
   try {
     const res = await fetch(`${base}/corridors`, { next: { revalidate: 300 } });
+    if (!res.ok) {
+      // la landing no debe romperse, pero el fallo queda en el log del servidor
+      console.error(`[landing] GET ${base}/corridors respondió ${res.status}`);
+      return [];
+    }
     const body = (await res.json()) as { success: boolean; data: Corridor[] };
     return body.success ? body.data : [];
-  } catch {
+  } catch (error) {
+    console.error(`[landing] GET ${base}/corridors falló`, error);
     return [];
   }
 }
@@ -37,14 +48,14 @@ const BUYER_STEPS = [
   "Comparte el link del producto que quieres, de cualquier tienda en Estados Unidos.",
   "Un viajero verificado que ya va hacia tu país lo toma para traerlo.",
   "Sigue cada paso desde tu cuenta: comprado, en camino, contigo.",
-  "Confirma que todo llegó bien — recién ahí le pagamos al viajero.",
+  "Recibe el paquete y confirma la entrega desde tu cuenta para cerrar el pedido.",
 ];
 
 const TRAVELER_STEPS = [
   "Verificamos quién eres (documento y selfie), así los compradores confían en ti.",
   "Publica tu viaje: de dónde sales, a dónde llegas y cuándo.",
   "Elige, entre los pedidos disponibles en tu ruta, los que quieras traer.",
-  "Entrega y te pagamos automáticamente — sin negociar, sin esperar.",
+  "Entrega el paquete y recibe el pago indicado en el encargo, sin negociaciones.",
 ];
 
 const TRUST_POINTS = [
@@ -56,7 +67,7 @@ const TRUST_POINTS = [
   {
     icon: Lock,
     title: "Tu pago, protegido",
-    body: "El viajero no recibe su parte hasta que tú confirmas que el producto llegó en buen estado.",
+    body: "Bringo retiene tu pago y el viajero cobra solo cuando el paquete se entrega en destino.",
   },
   {
     icon: ShieldCheck,
@@ -87,7 +98,7 @@ export default async function LandingPage() {
             <p className="body-md max-w-lg text-on-dark-soft">
               Pide un producto de Estados Unidos y un viajero verificado que ya
               va para tu país te lo trae. Sigues cada paso desde tu cuenta, y
-              tu pago queda protegido hasta que confirmas que llegó.
+              tu pago queda retenido por Bringo durante todo el proceso.
             </p>
             <div className="flex flex-wrap gap-3">
               <Button asChild className="h-14 rounded-full px-8 text-base font-semibold">
@@ -217,8 +228,8 @@ export default async function LandingPage() {
               },
               {
                 icon: Star,
-                title: "Reputación que importa",
-                body: "Cada entrega deja una calificación. Los viajeros con mejor reputación consiguen más encargos.",
+                title: "Reputación visible",
+                body: "El comprador califica cada entrega y la reputación del viajero se muestra en el pedido.",
               },
             ].map((f) => (
               <Card key={f.title} className="rounded-[24px] border-hairline shadow-none">
@@ -300,9 +311,9 @@ export default async function LandingPage() {
             ))}
             <Card className="rounded-[24px] border-dashed border-hairline bg-transparent shadow-none">
               <CardContent className="flex h-full flex-col justify-center space-y-2 p-8">
-                <p className="title-md text-ink">Más rutas pronto</p>
+                <p className="title-md text-ink">Nuevas rutas</p>
                 <p className="body-md text-body-text">
-                  España, México, Canadá y más países están en camino.
+                  Las rutas nuevas aparecen aquí en cuanto se habilitan.
                 </p>
               </CardContent>
             </Card>

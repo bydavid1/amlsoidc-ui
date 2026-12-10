@@ -47,8 +47,8 @@ que va a fallar para el usuario** y lo que rompe una regla del proyecto.
       backend no debe ser `.optional()` aquí: si lo es, un cambio de contrato no
       falla ruidoso.
 - [ ] ¿Se usa `z.coerce.number()` en los importes? Llegan desde `Decimal`.
-- [ ] ¿Se construye `useInfiniteQuery` sobre un endpoint **sin cursor real**?
-      Solo `/orders` y `/trips` lo tienen (→ R-06).
+- [ ] ¿Un listado nuevo pagina con `meta.nextCursor`? Desde el 2026-12-10 el
+      backend pagina todos los listados con `CursorPaginationDto` (R-06/R-45).
 - [ ] ¿El endpoint existe de verdad en `../../docs/01-integracion.md` §7?
 
 ## 3. Manejo de errores
@@ -72,8 +72,8 @@ que va a fallar para el usuario** y lo que rompe una regla del proyecto.
 - [ ] ¿Se mezcla la UI de dos flujos de cumplimiento en un componente con muchos
       `if`?
 - [ ] Si se toca un helper de `buyerActions`, ¿sigue coincidiendo con la
-      precondición real del backend? (→ FE-E2, y ver R-29 para un caso ya
-      divergente.)
+      precondición real del backend y se actualizó `order-status.test.ts`?
+      (→ FE-E2; R-29 fue un caso divergente, resuelto retirando la acción.)
 
 ## 5. Estado
 
@@ -113,8 +113,8 @@ que va a fallar para el usuario** y lo que rompe una regla del proyecto.
 
 ## 9. Server / Client Components
 
-- [ ] ¿Un Server Component usa `NEXT_PUBLIC_API_URL`? Es una URL de navegador
-      (→ R-40).
+- [ ] ¿Un Server Component usa `NEXT_PUBLIC_API_URL` en lugar de `API_URL`? Es
+      una URL de navegador (→ R-40).
 - [ ] ¿Falta `"use client"` en un componente con hooks o eventos?
 - [ ] ¿Se llama a `tokenStore` desde el servidor? Devuelve `null` por diseño, pero
       la lógica que depende de ello se rompe en silencio.
@@ -149,4 +149,5 @@ salida a internet por las fuentes remotas: no sirve como comprobación.)
 - No propongas refactors de estilo sin un problema real detrás.
 - Distingue "esto está mal" de "esto lo haría distinto". Solo lo primero es un
   hallazgo.
-- Recuerda que **no hay pruebas**: la única red de seguridad es esta revisión.
+- Solo hay pruebas unitarias de funciones puras (`npm test`): para componentes y
+  flujos, la única red de seguridad es esta revisión.

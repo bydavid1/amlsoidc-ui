@@ -23,6 +23,12 @@ export const corridorSchema = z.object({
 export type Corridor = z.infer<typeof corridorSchema>;
 
 export const geographyApi = {
+  /** Catálogo de países (público, paginación offset; el máximo por página es 100). */
+  async listCountries(): Promise<Country[]> {
+    return z
+      .array(countrySchema)
+      .parse(await apiGet<Country[]>("/countries", { pageSize: 100 }));
+  },
   async listCorridors(): Promise<Corridor[]> {
     return z.array(corridorSchema).parse(await apiGet<Corridor[]>("/corridors"));
   },
@@ -32,6 +38,15 @@ export const geographyApi = {
       .parse(await apiGet<City[]>(`/countries/${countryId}/cities`, { pageSize: 100 }));
   },
 };
+
+/** Países del catálogo (documento de identidad en registro y KYC). */
+export function useCountries() {
+  return useQuery({
+    queryKey: ["geography", "countries"],
+    queryFn: geographyApi.listCountries,
+    staleTime: 30 * 60_000,
+  });
+}
 
 /** Corredores habilitados (multi-corredor por datos: la UI nunca los hardcodea). */
 export function useCorridors() {

@@ -53,10 +53,8 @@ export const ordersApi = {
     return orderDetailSchema.parse(await apiGet<OrderDetail>(`/orders/${orderId}`));
   },
 
-  // acciones de negocio — la máquina de estados la valida el backend
-  confirmPurchase(orderId: string): Promise<Order> {
-    return apiPost(`/orders/${orderId}/confirm-purchase`);
-  },
+  // acciones de negocio — la máquina de estados la valida el backend.
+  // El comprador no registra compras en ningún flujo (A: el viajero; B/C: Operaciones).
   confirmDelivery(orderId: string): Promise<Order> {
     return apiPost(`/orders/${orderId}/confirm-delivery`);
   },

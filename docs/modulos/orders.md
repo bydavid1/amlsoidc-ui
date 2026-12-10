@@ -11,12 +11,12 @@ Ficheros: `src/features/orders/**`, `src/app/(app)/comprar/**`.
 
 | Fichero | Qué es |
 |---------|--------|
-| `api.ts` | `create`, `quote`, `list`, `get`, `confirmPurchase`, `confirmDelivery`, `cancel`, `rate`, `reportIssue` |
+| `api.ts` | `create`, `quote`, `list`, `get`, `confirmDelivery`, `cancel`, `rate`, `reportIssue` |
 | `hooks.ts` | `useMyOrders`, `useOrder`, y los hooks de acción |
 | `schemas.ts` | Esquemas de respuesta y del formulario de creación |
 | `product-resolver.ts` | Heurística local de resolución de producto por URL |
 | `components/create-order-form.tsx` | Formulario de creación |
-| `components/order-list.tsx` | Lista con filtro y paginación infinita |
+| `components/order-list.tsx` | Lista con filtro por estado (incluye `EXPIRED`) y paginación infinita |
 | `components/order-detail.tsx` | Detalle con stepper, timeline, pago y acciones |
 
 ## Endpoints que consume
@@ -26,8 +26,7 @@ Ficheros: `src/features/orders/**`, `src/app/(app)/comprar/**`.
 | GET | `/pricing/quote?price=&size=` | **Público**; solo devuelve el total |
 | POST | `/orders` | |
 | GET | `/orders` | **Cursor real** (`limit + 1` en el backend) |
-| GET | `/orders/:id` | Detalle + timeline + viajero público |
-| POST | `/orders/:id/confirm-purchase` | |
+| GET | `/orders/:id` | Detalle + timeline + viajero público. Ya no incluye `receivingAddress` (R-30) |
 | POST | `/orders/:id/confirm-delivery` | |
 | POST | `/orders/:id/cancel` | |
 | POST | `/orders/:orderId/ratings` | Cierra el pedido |
@@ -42,7 +41,7 @@ corredores) desde el formulario de creación.
 |------|------|------|
 | `useMyOrders(status?)` | `useInfiniteQuery` | Páginas de 10, `getNextPageParam` desde `meta.nextCursor` |
 | `useOrder(orderId, { poll })` | `useQuery` | `refetchInterval: 30s` cuando el pedido está activo |
-| `useConfirmPurchase`, `useConfirmDelivery`, `useCancelOrder`, … | `useMutation` | Vía el helper común `useOrderAction` |
+| `useConfirmDelivery`, `useCancelOrder`, … | `useMutation` | Vía el helper común `useOrderAction` |
 
 Claves jerárquicas: `["orders", "list", { status }]` y
 `["orders", "detail", orderId]`. Cada mutación invalida **detalle y lista**.
@@ -51,8 +50,7 @@ Claves jerárquicas: `["orders", "list", { status }]` y
 
 ```ts
 onError: (error, orderId) => {
-  if (code === "PAYMENT_REQUIRED")            → "Primero paga el servicio"
-  if (code === "RECEIVING_ADDRESS_MISSING")   → "El viajero aún no registró su dirección"
+  if (code === "BUYER_PROFILE_REQUIRED")      → "Activa el perfil de comprador…"
   if (status === 409)                          → avisa e INVALIDA el detalle
   otro                                         → toast genérico
 }
@@ -88,35 +86,39 @@ construcción: **no hay nada que ocultar en el cliente**.
 
 Al añadir una pantalla nueva, no reconstruyas el desglose desde otras fuentes.
 
+## Errores del formulario de creación
+
+| `code` | Tratamiento |
+|--------|-------------|
+| `PROFILE_INCOMPLETE` | Toast y redirección a `/onboarding?next=/comprar/nuevo` |
+| `BUYER_PROFILE_REQUIRED` | Toast |
+| `CORRIDOR_NOT_ENABLED` | Error en el país de entrega: "Ruta no habilitada." |
+| `CITY_NOT_IN_DESTINATION_COUNTRY` | Error en la ciudad |
+| `VALIDATION_ERROR` | Mapeo de `details` a campos |
+
 ## Deuda y riesgos
 
 | Id | Sev | Qué |
 |----|-----|-----|
-| R-30 | P1 | El detalle muestra la dirección física del viajero |
-| R-29 | P1 | `confirm-purchase` puede aparecer y fallar según el flujo |
-
-**Detalle de R-29 en esta feature:** `buyerActions.canConfirmPurchase` **no
-comprueba el flujo de cumplimiento**, pero el backend exige Flujo A. Con el Flujo
-C activo por defecto, el botón se muestra y devuelve
-`409 PROCUREMENT_MANAGED_BY_BRINGO` — un código que **no está mapeado** a un
-mensaje útil, así que el usuario ve el genérico.
+| R-30 | ~~P1~~ | Resuelto el 2026-12-10: el detalle ya no muestra la dirección de recepción del viajero; la API dejó de enviarla y `orderDetailSchema` no la declara |
+| R-29 | ~~P1~~ | Resuelto el 2026-12-10: se retiró `POST /orders/:id/confirm-purchase` de la API y de la UI (`confirmPurchase`, `useConfirmPurchase`, `buyerActions.canConfirmPurchase` y el botón "Ya compré el producto"). El comprador nunca compra (modelo vigente) |
 
 **Además, no cubierto por un id:**
 
-- Códigos sin mapear que este flujo puede devolver: `PROFILE_INCOMPLETE`,
-  `BUYER_PROFILE_REQUIRED`, `CORRIDOR_NOT_ENABLED`,
-  `CITY_NOT_IN_DESTINATION_COUNTRY`, `ORDER_NOT_CANCELLABLE`.
+- Códigos que siguen cayendo en el genérico: `ORDER_NOT_CANCELLABLE` (llega como
+  `409` y se trata con el aviso genérico de estado cambiado).
 - No se puede **editar** un encargo: ni corregir un precio, ni cambiar la fecha
   límite. El backend tampoco lo permite.
 - El detalle hace polling cada 30 s sin pausar en segundo plano (→ FE-E9).
 - La resolución de producto vive en el cliente con ocho dominios cableados.
-- Sin pruebas del formulario ni del flujo de acciones.
+- Sin pruebas del formulario ni del flujo de acciones (solo unitarias de
+  `components/status/order-status.ts`).
 
 ## Pendientes
 
-- [ ] Añadir el flujo de cumplimiento a `canConfirmPurchase` (→ R-29)
-- [ ] Mapear los códigos de error que faltan
-- [ ] Decidir qué se muestra de la dirección de recepción (→ R-30)
+- [x] *2026-12-10* Retirar la confirmación de compra del comprador (→ R-29)
+- [x] *2026-12-10* Mapear `PROFILE_INCOMPLETE`, `BUYER_PROFILE_REQUIRED`, `CORRIDOR_NOT_ENABLED` y `CITY_NOT_IN_DESTINATION_COUNTRY`
+- [x] *2026-12-10* Dejar de mostrar la dirección de recepción al comprador (→ R-30)
 - [ ] Decidir si `LocalProductResolver` pasa al backend
 - [ ] Pausar el polling en segundo plano
 - [ ] e2e: crear encargo y verlo en la lista

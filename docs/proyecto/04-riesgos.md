@@ -10,89 +10,69 @@ Este documento es la **vista del frontend**.
 
 ## Riesgos con id que afectan a este repo
 
-| Id | Sev | Qué | Fichero principal |
-|----|-----|-----|-------------------|
-| R-01 | **P0** | El secreto del webhook de pagos está en el bundle (`NEXT_PUBLIC_SANDBOX_SECRET`) | `app/(app)/comprar/[orderId]/pago-sandbox/page.tsx:33` |
-| R-02 | **P0** | El registro no envía el documento de identidad: falla siempre | `features/auth/api.ts:12`, `schemas.ts:24`, `components/register-form.tsx` |
-| R-07 | P1 | Dos pestañas abiertas matan la sesión | `lib/api/client.ts:32-72` |
-| R-27 | P1 | El copy de la landing describe un modelo de asignación que ya no existe | `app/page.tsx:25-37,113-175` |
-| R-28 | P1 | El `AGENTS.md` contradecía el flujo activo (corregido en esta revisión) | `AGENTS.md` |
-| R-30 | P1 | Se muestra al comprador la dirección física del viajero | `features/orders/components/order-detail.tsx` |
-| R-40 | P2 | La landing llama a la API con una URL de cliente desde el servidor | `app/page.tsx:14-23` |
-| R-06 | P1 | Varios listados no pueden paginar porque la API no lo soporta | `features/assignments/hooks.ts`, `features/notifications/api.ts`, `features/admin/api.ts` |
-| R-38 | P1 | No hay ninguna infraestructura de pruebas | `package.json` |
-| R-43 | P3 | Referencias al repo hermano como `../amlscs` (corregidas en esta revisión) | `README.md`, `docs/PLAN.md` |
+Estado desde el lado del frontend a **2026-12-10**. El cierre formal de cada id
+(y la parte de backend) se registra en el registro consolidado.
 
-### Detalle de los dos P0 en este repo
-
-**R-01 — el secreto en el bundle.** La página de checkout sandbox llama al
-webhook público de la API con `x-sandbox-signature: NEXT_PUBLIC_SANDBOX_SECRET`.
-Todo lo que empieza por `NEXT_PUBLIC_` se **compila dentro del JavaScript** que
-se sirve al navegador: cualquier usuario puede leer ese valor con las
-herramientas de desarrollo y marcar cualquier pago como pagado.
-
-*Arreglo desde este lado:* eliminar la variable y la llamada al webhook. La
-aprobación sandbox debe ser una acción de administración autenticada, no algo que
-haga el navegador del comprador.
-
-**R-02 — el registro está roto.** `authApi.register` envía solo
-`{ email, password }`; `RegisterDto` del backend exige además `identityDocument`
-con país ISO-2, tipo y número, y el `ValidationPipe` rechaza la petición. El
-formulario, además, solo mapea `details` de campo `email` y `password`, así que el
-error real queda invisible bajo un toast genérico.
-
-*Arreglo desde este lado (opción recomendada):* añadir el paso de documento al
-formulario, extender `registerFormSchema` y `authApi.register`, y mapear
-`DOCUMENT_INVALID`, `DOCUMENT_ALREADY_REGISTERED` y `BLOCKED_DOCUMENT`.
-**Requiere una decisión de producto**: ver R-02 en el registro consolidado.
+| Id | Sev | Qué | Estado en la UI |
+|----|-----|-----|-----------------|
+| R-01 | **P0** | El secreto del webhook de pagos estaba en el bundle (`NEXT_PUBLIC_SANDBOX_SECRET`) | **Resuelto 2026-12-10.** Variable eliminada; la página sandbox usa `POST /orders/:orderId/payment/sandbox-confirm` autenticado por `lib/api/client` |
+| R-02 | **P0** | El registro no enviaba el documento de identidad | **Resuelto 2026-12-10.** Opción A: documento en `/registro` (país desde `GET /countries`, tipo, número), errores mapeados por campo, pruebas del esquema |
+| R-07 | P1 | Dos pestañas abiertas mataban la sesión | **Resuelto 2026-12-10.** Rotación serializada con Web Locks; token difundido por `BroadcastChannel` |
+| R-27 | P1 | Copy que describía un modelo de asignación retirado | **Resuelto 2026-12-10.** Landing, onboarding, nuevo pedido, toasts de viaje y calificación alineados con el modelo vigente |
+| R-28 | P1 | El `AGENTS.md` contradecía el flujo activo | Corregido (2026-08-27) |
+| R-29 | P1 | El botón de confirmar compra del comprador podía aparecer y fallar | **Resuelto 2026-12-10.** Endpoint retirado en la API; eliminados `confirmPurchase`, `useConfirmPurchase`, `canConfirmPurchase` y el botón |
+| R-30 | P1 | Se mostraba al comprador la dirección física del viajero | **Resuelto 2026-12-10.** La API dejó de enviarla; eliminada del esquema y del detalle |
+| R-40 | P2 | La landing llamaba a la API con una URL de cliente desde el servidor | **Resuelto 2026-12-10.** `API_URL` (solo servidor), `res.ok` comprobado y fallo registrado |
+| R-05 | P1 | El límite del viajero no se aplicaba | Backend aplicado; la UI mapea `TRAVELER_LIMIT_EXCEEDED` |
+| R-15 | P2 | Filtro `status` de pedidos de administración sin validar | Backend valida; la UI envía solo valores de `OrderStatus` |
+| R-16, R-17 | — | Artefactos KYC sin verificación de propiedad ni metadatos fiables | La UI envía `storageKey` de `POST /uploads` propio; mapea `KYC_ARTIFACT_NOT_FOUND` |
+| R-18 | — | Decisión sobre un expediente KYC ya resuelto | La UI mapea `KYC_CASE_ALREADY_RESOLVED` y oculta el formulario |
+| R-19 | — | Número de documento en la query string | La UI usa `POST /admin/users/search-by-document` y `POST /admin/identity/blocklist/search` |
+| R-06 / R-45 | P1 | Listados sin paginación real | **Backend resuelto 2026-12-10** (todos los listados con `meta.nextCursor`). **Deuda de UI abierta:** `features/assignments/hooks.ts`, `features/notifications/api.ts` y `features/admin/api.ts` solo piden la primera página |
+| R-21 | — | Rotación condicional del refresh: el segundo refresh con el mismo token recibe `401 REFRESH_TOKEN_REUSED` y quema la familia | La UI serializa la rotación (single-flight + Web Locks) y relee el token dentro del lock. Sin Web Locks (navegadores anteriores a 2022) queda solo el single-flight por pestaña |
+| R-24 | — | `POST /auth/logout` con un refresh ajeno | Sin cambio en la UI: envía su propio refresh y la API responde 204 |
+| R-47 | — | Límite de contraseña 72 heredado de bcrypt | La UI admite 8–128 en registro y login (`PASSWORD_MAX_LENGTH`) |
+| R-38 | P1 | No había infraestructura de pruebas | **Mitigado 2026-12-10.** Vitest con 26 pruebas unitarias y CI; faltan e2e |
+| R-43 | P3 | Referencias al repo hermano como `../amlscs` | Corregido (2026-08-27) |
 
 ---
 
 ## Riesgos estructurales sin id (deuda propia del frontend)
 
-### FE-E1 · Sin ninguna red de seguridad
+### FE-E1 · Red de seguridad parcial (actualizado 2026-12-10)
 
-No hay Jest, Vitest, Testing Library ni Playwright. Ningún script de test.
+Vitest 3 con 26 pruebas unitarias (`order-status`, esquemas de registro y login,
+`describeNotification`), scripts `test` y `typecheck`, y CI con lint + tipos +
+pruebas. **Faltan** pruebas de componentes y e2e.
 
-Es la razón por la que R-02 —un flujo principal completamente caído— pasó
-desapercibido. **Una sola prueba e2e del registro lo habría detectado.**
+Lo que falta por valor: (1) e2e de registro y login, (2) e2e de crear encargo y
+verlo en la lista, (3) e2e de reclamar un encargo, (4) unitarias del cliente HTTP
+(refresh *single-flight* y lock entre pestañas).
 
-Lo mínimo por valor: (1) e2e de registro y login, (2) e2e de crear encargo y
-verlo en la lista, (3) e2e de reclamar un encargo, (4) unitarias de
-`order-status.ts` (`happyPathIndex` y `buyerActions`, que son un espejo de las
-invariantes del backend y se desincronizan en silencio).
-
-### FE-E2 · El espejo de invariantes se desincroniza en silencio
+### FE-E2 · El espejo de invariantes (mitigado 2026-12-10)
 
 `components/status/order-status.ts` duplica reglas del backend:
-`buyerActions.canCancel`, `canConfirmPurchase`, `canConfirmDelivery`, `canRate`,
-`canReportIssue`, y las posiciones de `happyPathIndex`.
+`buyerActions.canCancel`, `canConfirmDelivery`, `canRate`, `canReportIssue`, y
+las posiciones de `happyPathIndex`. `canConfirmPurchase` se eliminó (R-29).
 
-Si el backend cambia una precondición, aquí no falla nada: simplemente se muestra
-un botón que devolverá 409, o se esconde uno que sí funcionaba. **No hay ninguna
-prueba que ate ambos lados.**
+`order-status.test.ts` fija los casos de `order.entity.ts`. Sigue siendo un
+espejo manual: si el backend cambia una precondición, la prueba del cliente no
+falla sola; hay que actualizar prueba y helper en el mismo cambio.
 
-Mitigación mínima: pruebas unitarias de estos helpers con los casos que el
-backend documenta, y un comentario en cada uno citando el método del agregado que
-espeja.
+### FE-E3 · Endpoints de administración sin superficie (resuelto)
 
-### FE-E3 · Ocho endpoints de administración sin superficie
+Existen `/verificacion` (envío del viajero), `/admin/kyc`, `/admin/kyc/[caseId]`,
+`/admin/blocklist`, `/admin/usuarios/[id]`, `/admin/viajeros/[travelerProfileId]`
+y `/admin/equipo`. La UI consume los 34 endpoints de administración. El 2026-12-10
+se corrigió el gate de `/admin/viajeros/*`, que exigía `ADMIN` cuando el backend
+exige `RIESGO_LEGAL`.
 
-El backend expone cola de KYC (3 endpoints), blocklist de documentos (3), perfil
-de riesgo del viajero y ajuste de límite. **Ninguno tiene pantalla.**
+### FE-E4 · `KYC_REQUIRED` sin mensaje (resuelto 2026-12-10)
 
-Consecuencia operativa concreta: un viajero no puede reclamar su primer encargo
-sin KYC aprobado, no hay pantalla para enviar el expediente **y** no hay pantalla
-para aprobarlo. El flujo de captación de viajeros está bloqueado de punta a punta
-desde la web.
-
-### FE-E4 · `KYC_REQUIRED` sin mensaje
-
-Un viajero que intenta reclamar su primer encargo recibe *"No pudimos reclamar el
-encargo"*. El código real es `403 KYC_REQUIRED` y no está mapeado. El usuario no
-sabe qué le falta, y aunque lo supiera no tendría dónde hacerlo (FE-E3).
-
-Es el peor error de UX de la aplicación: bloquea al usuario sin decirle por qué.
+`403 KYC_REQUIRED` muestra "Verificación de identidad requerida para reclamar el
+primer encargo." con la acción **Verificar identidad** → `/verificacion`.
+Pendiente: avisar en el espacio de viajar **antes** de que el viajero intente
+reclamar.
 
 ### FE-E5 · Sin accesibilidad revisada
 
@@ -108,8 +88,8 @@ ni telemetría de embudo. `ApiError` transporta el `requestId` del backend, que 
 exactamente lo que haría útil una herramienta de errores — y no se está
 aprovechando.
 
-Hoy, si el registro falla para todos los usuarios (que es literalmente el caso,
-R-02), **nadie se enteraría** hasta que alguien se queje.
+Si un flujo principal falla para todos los usuarios (como pasó con el registro,
+R-02), **nadie se entera** hasta que alguien se queje.
 
 ### FE-E7 · Copy y branding dispersos en el código
 

@@ -76,7 +76,7 @@ robado tiene ventana corta y su uso delata el robo.
 
 ## FE-06 · Refresh *single-flight* obligatorio
 
-**Estado:** Vigente con reservas
+**Estado:** Vigente
 
 Todas las peticiones que reciben `401 UNAUTHENTICATED` esperan **la misma
 promesa** de refresh, y se reintentan una vez.
@@ -84,10 +84,11 @@ promesa** de refresh, y se reintentan una vez.
 *Por qué es obligatorio, no una optimización:* el backend rota el refresh y
 detecta reuso. **Dos refresh concurrentes con el mismo token matan la sesión.**
 
-*Reserva (→ R-07):* el *single-flight* es una variable de módulo, o sea **por
-pestaña**. Dos pestañas abiertas pueden rotar el mismo token a la vez y activar
-la detección de reuso, matando ambas sesiones sin explicación. Falta
-serialización entre pestañas (`navigator.locks` o `BroadcastChannel`).
+*Entre pestañas (→ R-07, 2026-12-10):* el *single-flight* es por pestaña, así
+que la rotación se serializa además con el lock `bringo.auth.refresh` de la Web
+Locks API; dentro del lock se relee el refresh persistido y el token nuevo se
+difunde por el `BroadcastChannel` `bringo.auth`. Sin Web Locks, queda solo el
+*single-flight* por pestaña.
 
 ## FE-07 · Polling en vez de websockets
 
@@ -125,12 +126,13 @@ no.
 
 ## FE-10 · Server Components por defecto, cliente donde hay interacción
 
-**Estado:** Vigente con reservas
+**Estado:** Vigente
 
 *Reserva:* en la práctica casi todo es cliente, porque toda pantalla autenticada
 depende del access token que vive en memoria del navegador. La única pantalla
-realmente de servidor es la landing, y ahí hay un problema: hace `fetch` a
-`NEXT_PUBLIC_API_URL` —una URL de navegador— desde el servidor (→ R-40).
+realmente de servidor es la landing, que consulta la API con `API_URL`, una
+variable solo de servidor; `NEXT_PUBLIC_API_URL` queda como respaldo (→ R-40,
+2026-12-10).
 
 ## FE-11 · Traducción de estados centralizada
 
@@ -173,15 +175,42 @@ desincronización.
 Decisión pendiente: generar solo tipos, o generar cliente completo (perdiendo el
 control del envelope y del refresh que hoy está bien resuelto).
 
+## FE-15 · Documento de identidad en el registro
+
+**Estado:** Vigente (2026-12-10)
+
+El registro pide país de emisión, tipo y número del documento (opción A de
+R-02). El país se elige del catálogo público `GET /countries` (`CountrySelect`)
+y se envía su `iso2`; el número solo se recorta en el cliente, la normalización
+definitiva la hace el backend. Tipos y normalización viven en
+`features/kyc/document-types.ts`, compartido por registro, KYC y administración.
+
+*Por qué:* la API exige el documento en `POST /auth/register`; pedirlo después
+requería cambiar la API. Un selector de país evita errores de ISO-2 escrito a
+mano.
+
+## FE-16 · Pruebas unitarias con Vitest en entorno `node`
+
+**Estado:** Vigente (2026-12-10)
+
+Vitest 3, `vitest.config.mts`, alias `@` → `src`, entorno `node`, ficheros
+`src/**/*.test.ts`. Se prueban funciones puras; por eso la lógica testeable se
+saca a módulos sin React (`document-types.ts`, `notifications/describe.ts`).
+
+*Pendiente:* Testing Library (con `jsdom`) para componentes y Playwright para
+e2e. La CI ejecuta lint, tipos y pruebas; no ejecuta `build` porque necesita
+salida a internet para las fuentes.
+
 ---
 
 ## Decisiones pendientes (bloquean trabajo)
 
+Resueltas el 2026-12-10: documento de identidad (FE-15, R-02), dirección de
+recepción (no se muestra al comprador, R-30), copy de la landing (R-27) y
+herramienta de pruebas unitarias (FE-16, R-38).
+
 | Decisión | Qué bloquea | Riesgo |
 |----------|-------------|--------|
-| Dónde se pide el documento de identidad: registro o activación de perfil de viajero | **El registro entero** | R-02 |
-| Qué ve el comprador de la dirección de recepción | Pantalla de detalle de pedido y textos legales | R-30 |
-| Copy de la landing acorde al modelo vigente | Credibilidad de la superficie pública | R-27 |
-| Infraestructura de pruebas: Vitest + Testing Library, o Playwright | Toda la estrategia de calidad | R-38 |
+| Herramienta de e2e (Playwright u otra) y entorno de API para ejecutarla | Pruebas de los flujos principales | R-38 |
 | Nombre definitivo del producto | ~40 textos visibles | — |
 | Estrategia de i18n: ¿se internacionaliza? | Todo el copy está en español en el código | — |

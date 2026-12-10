@@ -5,8 +5,8 @@ Checkout y estado del pago del servicio. Espejo del módulo `payments` del backe
 Ficheros: `src/features/payments/**`,
 `src/app/(app)/comprar/[orderId]/pago-sandbox/page.tsx`.
 
-> ⚠️ **Esta feature contiene parte del hallazgo P0 del sistema (R-01).** Lee la
-> sección de riesgos antes de tocarla.
+> R-01 quedó resuelto en la UI el 2026-12-10: la confirmación sandbox es un
+> endpoint autenticado del comprador y ya no hay ningún secreto en el bundle.
 
 ---
 
@@ -14,9 +14,9 @@ Ficheros: `src/features/payments/**`,
 
 | Fichero | Qué es |
 |---------|--------|
-| `api.ts` | `paymentsApi.get` / `.checkout`, `usePayment`, `useStartCheckout`, `paymentSchema` |
+| `api.ts` | `paymentsApi.get` / `.checkout` / `.confirmSandbox`, `usePayment`, `useStartCheckout`, `useConfirmSandboxPayment`, `paymentSchema` |
 | `components/payment-card.tsx` | Tarjeta de pago dentro del detalle del encargo |
-| `app/(app)/comprar/[orderId]/pago-sandbox/page.tsx` | Checkout simulado |
+| `app/(app)/comprar/[orderId]/pago-sandbox/page.tsx` | Checkout simulado (aprobar / rechazar) sobre `useConfirmSandboxPayment` |
 
 Esta feature declara sus hooks dentro de `api.ts` en lugar de un `hooks.ts`
 aparte. Es el patrón de las features pequeñas del proyecto; consistente con
@@ -28,7 +28,7 @@ aparte. Es el patrón de las features pequeñas del proyecto; consistente con
 |--------|------|------|
 | GET | `/orders/:orderId/payment` | Devuelve `null` si el pago aún no se inició |
 | POST | `/orders/:orderId/payment/checkout` | Devuelve `checkoutUrl` |
-| POST | `/payments/webhook/sandbox` | ⚠️ **desde el navegador** — parte de R-01 |
+| POST | `/orders/:orderId/payment/sandbox-confirm` | Cuerpo `{ approved }`; autenticado como comprador dueño del pedido. Devuelve el pago actualizado |
 
 ## Flujo
 
@@ -36,12 +36,17 @@ aparte. Es el patrón de las features pequeñas del proyecto; consistente con
 1. El detalle del encargo muestra la tarjeta de pago (usePayment, polling 30s)
 2. "Pagar servicio" → POST /payment/checkout
 3. window.location.assign(checkoutUrl)
-4. [SANDBOX] la página de checkout llama al webhook con "aprobado" o "rechazado"
-5. Vuelta al detalle; el polling detecta el estado nuevo
+4. [SANDBOX] la página de checkout llama a POST /payment/sandbox-confirm
+   con { approved: true | false } por lib/api/client
+5. Se invalidan ["payments", orderId] y ["orders", "detail", orderId] y se
+   vuelve al detalle
 ```
 
 `useStartCheckout` maneja `ALREADY_PAID` con un `toast.info` e invalida: correcto,
 porque es un estado, no un error.
+
+`useConfirmSandboxPayment` mapea `PAYMENT_NOT_STARTED` (el checkout no se inició),
+`NOT_FOUND` y cualquier `409` (avisa e invalida).
 
 El backend **reutiliza** el pago existente si no está pagado, así que reintentar
 el checkout es idempotente. Es la salida para un checkout abandonado, porque no
@@ -58,47 +63,24 @@ del backend no expone el split.
 
 ---
 
-## ⚠️ R-01 (P0) — El secreto del webhook está en el bundle
+## R-01 — resuelto en la UI (2026-12-10)
 
-```ts
-headers: {
-  "x-sandbox-signature": process.env.NEXT_PUBLIC_SANDBOX_SECRET ?? "",
-}
-```
+Antes, la página sandbox llamaba con `fetch` directo al webhook público
+`POST /payments/webhook/sandbox` enviando `NEXT_PUBLIC_SANDBOX_SECRET` como firma:
+el secreto quedaba compilado en el bundle y cualquiera podía marcar un pago como
+`PAID`.
 
-**Todo lo que empieza por `NEXT_PUBLIC_` se compila dentro del JavaScript que se
-sirve al navegador.** Cualquier usuario puede leer ese valor con las herramientas
-de desarrollo.
+Cambios aplicados:
 
-Combinado con el resto de R-01 (el webhook es público, la "firma" es una
-comparación literal contra el secreto, y el secreto tiene valor por defecto en el
-backend), esto permite a cualquiera:
+- [x] `NEXT_PUBLIC_SANDBOX_SECRET` eliminada de `.env.local.example` y del código.
+- [x] La página ya no llama al webhook: usa `POST /orders/:orderId/payment/sandbox-confirm`,
+      autenticado, a través de `lib/api/client` (envelope, refresh y errores por
+      código).
+- [x] Ya no queda ninguna llamada fuera de `lib/api/client` en las features.
 
-```
-POST /api/v1/payments/webhook/sandbox
-x-sandbox-signature: <el secreto, leído del bundle>
-{ "providerRef": "sbx_<paymentId>", "approved": true }
-```
-
-…y marcar su pago como `PAID` sin haber pagado nada. Si el pedido llega a
-`READY_FOR_DELIVERY`, el payout al viajero queda `DUE` con dinero que la
-Plataforma nunca cobró.
-
-### Arreglo desde este lado
-
-- [ ] Eliminar `NEXT_PUBLIC_SANDBOX_SECRET` de `.env.local.example` y del código
-- [ ] Retirar la llamada al webhook desde el navegador
-- [ ] Sustituir la página por una que solo explique el estado, o eliminarla y
-      dejar que la aprobación sandbox sea una acción de administración
-      autenticada
-
-**Es un arreglo conjunto con el backend:** el endpoint público de webhook y el
-valor por defecto del secreto también tienen que cambiar. Ver R-01 en
+El cierre del endpoint público de webhook y del valor por defecto del secreto es
+responsabilidad del backend; ver R-01 en
 [`docs/plataforma/02-riesgos.md`](https://github.com/bydavid1/amlsoidc/blob/main/docs/plataforma/02-riesgos.md).
-
-Nota adicional: la página de checkout sandbox es la **única** llamada del
-proyecto que no pasa por `lib/api/client`. Usa `fetch` directo, así que se salta
-el envelope, el manejo de errores y el refresh.
 
 ---
 
@@ -118,7 +100,7 @@ el envelope, el manejo de errores y el refresh.
 
 ## Pendientes
 
-- [ ] **Cerrar R-01 desde este lado** (bloqueante para producción)
+- [x] *2026-12-10* Cerrar R-01 desde este lado
 - [ ] Indicador de entorno que impida servir la superficie de sandbox en producción
 - [ ] Mensajes para `FAILED`, `REFUND_DUE` y `REFUNDED`
 - [ ] Distinguir "no iniciado" de "iniciado y abandonado"

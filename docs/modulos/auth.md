@@ -12,23 +12,26 @@ Ficheros: `src/features/auth/**`, `src/app/(auth)/**`.
 | Fichero | Qué es |
 |---------|--------|
 | `api.ts` | `register`, `login`, `me`, `logout` — con parseo Zod |
-| `schemas.ts` | `authUserSchema`, `authPayloadSchema`, `registerFormSchema`, `loginFormSchema` |
+| `schemas.ts` | `authUserSchema`, `authPayloadSchema`, `registerFormSchema` (incluye documento de identidad), `RegisterInput`, `toRegisterInput()`, `loginFormSchema` |
 | `auth-provider.tsx` | Contexto de sesión: `status`, `user`, `login`, `register`, `logout`, `refreshUser`, `hasRole` |
 | `components/login-form.tsx` | Formulario de login |
-| `components/register-form.tsx` | Formulario de registro |
+| `components/register-form.tsx` | Formulario de registro: correo, contraseña y documento de identidad (país de emisión, tipo, número) |
+| `schemas.test.ts` | Pruebas unitarias de `registerFormSchema` y `toRegisterInput` |
 | `components/profile-form.tsx` | Nombre + teléfono |
 
 ## Endpoints que consume
 
 | Método | Ruta |
 |--------|------|
-| POST | `/auth/register` |
+| POST | `/auth/register` — cuerpo `{ email, password, identityDocument: { countryIso2, type, number } }` |
 | POST | `/auth/login` |
 | GET | `/auth/me` |
 | POST | `/auth/logout` |
 | PATCH | `/users/me` (desde `profile-form`) |
 
 El refresh (`POST /auth/refresh`) lo gestiona el cliente HTTP, no esta feature.
+El selector de país del registro consume `GET /countries` a través de
+`features/geography` (`CountrySelect`).
 
 ## `AuthProvider`: el ciclo de vida de la sesión
 
@@ -71,69 +74,63 @@ administración.
 | `code` | Tratamiento |
 |--------|-------------|
 | `EMAIL_ALREADY_REGISTERED` | Error en el campo de correo |
-| `VALIDATION_ERROR` | Mapea `details` **solo** de campo `email` o `password` |
+| `DOCUMENT_ALREADY_REGISTERED`, `BLOCKED_DOCUMENT`, `DOCUMENT_INVALID` | Error en el campo de número de documento |
+| `VALIDATION_ERROR` | Mapea `details` de `email`, `password` e `identityDocument` (y sus subcampos `identityDocument.countryIso2/type/number`) a su campo; si ninguno coincide, toast |
 | `RATE_LIMITED` | Aviso |
 | Cualquier otro | Toast genérico |
 
 ---
 
-## ⚠️ El registro está roto (→ R-02, P0)
+## Registro con documento de identidad (R-02, resuelto 2026-12-10)
 
-**`authApi.register` envía solo `{ email, password }`.** El `RegisterDto` del
-backend exige además `identityDocument` con `countryIso2`, `type` y `number`, con
-`@ValidateNested()` y sin `@IsOptional()`. El `ValidationPipe` global rechaza la
-petición.
+Decisión aplicada: **opción A**, el documento se pide en `/registro`.
 
-**Resultado: `POST /auth/register` devuelve `400 VALIDATION_ERROR` en el 100% de
-los casos. Nadie puede registrarse desde la web.**
-
-Y como el formulario solo mapea `details` de `email` y `password`, el error real
-(`identityDocument`) cae en el toast genérico *"No pudimos crear tu cuenta"*: el
-usuario no tiene ninguna pista, y quien depura tampoco.
-
-Una sola prueba e2e del *happy path* del registro lo habría detectado (→ R-38).
-
-**Requiere una decisión de producto antes de arreglarlo:**
-
-- **Opción A (recomendada):** añadir el paso de documento al registro — país
-  ISO-2, tipo (`DUI`/`PASSPORT`/`DRIVER_LICENSE`/`NATIONAL_ID`) y número —,
-  extender `registerFormSchema` y `authApi.register`, y mapear
-  `DOCUMENT_INVALID`, `DOCUMENT_ALREADY_REGISTERED` y `BLOCKED_DOCUMENT`.
-- **Opción B:** el registro se queda con correo y contraseña, y el documento se
-  pide al activar el perfil de viajero. **Requiere cambio en la API.**
-
----
+- `registerFormSchema` añade `documentCountryIso2` (ISO-2, `^[A-Z]{2}$`),
+  `documentType` (`DUI`/`PASSPORT`/`DRIVER_LICENSE`/`NATIONAL_ID`, definidos en
+  `features/kyc/document-types.ts`) y `documentNumber` (máx. 64; tras normalizar
+  —mayúsculas, solo alfanuméricos— debe tener al menos 3 caracteres, igual que
+  el backend).
+- `toRegisterInput()` construye el cuerpo exacto del `RegisterDto`. La
+  normalización definitiva la hace el backend; el cliente solo recorta espacios.
+- El país sale del catálogo público `GET /countries` (`CountrySelect`), no de un
+  campo de texto libre: el usuario elige por nombre y se envía el `iso2`.
+- El VALIDATION_ERROR de un objeto anidado llega como `field: "identityDocument"`
+  con `errors` vacío; se mapea al número de documento con un mensaje genérico
+  del documento.
+- Cubierto por `schemas.test.ts` (8 casos, incluido el límite de contraseña). No hay e2e.
 
 ## Otra deuda
 
 | Id | Sev | Qué |
 |----|-----|-----|
-| R-02 | **P0** | El registro falla siempre |
-| R-07 | P1 | `bootstrapSession` en dos pestañas mata la sesión |
+| R-02 | ~~P0~~ | Resuelto en la UI el 2026-12-10 (ver arriba) |
+| R-07 | ~~P1~~ | Resuelto el 2026-12-10: el refresh se serializa entre pestañas (ver [lib-api-sesion.md](lib-api-sesion.md)) |
 
 **Además, no cubierto por un id:**
 
 - **No hay recuperación de contraseña**, ni verificación de correo, ni cambio de
   contraseña autenticado. El backend tampoco los tiene, así que es un hueco de
   producto compartido.
-- El esquema de contraseña replica los límites del backend (8–72). El 72 es un
-  límite heredado de bcrypt que argon2 no tiene: si el backend lo cambia, hay que
-  cambiarlo aquí también.
+- El esquema de contraseña replica los límites del backend: 8–128 en registro y
+  máximo 128 en login (R-47, 2026-12-10; antes 72). Constante
+  `PASSWORD_MAX_LENGTH` en `schemas.ts`.
+- `POST /auth/logout` envía el refresh propio; la API ignora uno que no sea del
+  usuario autenticado y responde 204 igualmente (R-24). No requiere cambio en la UI.
 - `authUserSchema` marca `firstName`, `phone` y `hasCompleteProfile` como
   opcionales con default. Es tolerante, pero significa que un cambio de contrato
   en esos campos **no fallaría ruidoso**, que es justo lo contrario del propósito
   de validar en la frontera.
 - No se comprueba si el login consume `?next=` para volver al destino original
   tras autenticarse.
-- Sin pruebas.
+- Solo hay pruebas unitarias del esquema de registro; no hay e2e.
 
 ## Pendientes
 
-- [ ] **Arreglar el registro de punta a punta** (→ R-02)
-- [ ] Mapear todos los códigos de error de registro, no solo dos campos
-- [ ] Serialización del refresh entre pestañas (→ R-07)
+- [x] *2026-12-10* Registro de punta a punta con documento de identidad (→ R-02)
+- [x] *2026-12-10* Mapeo de los códigos de error del registro, incluido el documento
+- [x] *2026-12-10* Serialización del refresh entre pestañas (→ R-07)
 - [ ] Confirmar (o implementar) el uso de `?next=` tras el login
 - [ ] Recuperación de contraseña y verificación de correo *(requiere API)*
-- [ ] Mostrar el estado del expediente KYC en la cuenta *(requiere pantalla de
-      KYC)*
+- [ ] Mostrar el estado del expediente KYC en `/cuenta` (la pantalla
+      `/verificacion` ya existe)
 - [ ] e2e de registro y login (→ R-38)

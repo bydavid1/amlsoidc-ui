@@ -40,9 +40,9 @@ type FormStep = 0 | 1 | 2;
 type DestinationPreference = { countryId: string; cityId: string };
 
 const FORM_STEPS: Array<{ key: FormStep; title: string; description: string }> = [
-  { key: 0, title: "Producto", description: "Que quieres traer" },
-  { key: 1, title: "Entrega", description: "Donde quieres recibirlo" },
-  { key: 2, title: "Resumen", description: "Revisa y confirma" },
+  { key: 0, title: "Producto", description: "Enlace, nombre y precio" },
+  { key: 1, title: "Entrega", description: "País, ciudad y fecha" },
+  { key: 2, title: "Resumen", description: "Revisión y confirmación" },
 ];
 
 function isoToFlag(iso2: string): string {
@@ -328,7 +328,7 @@ export function CreateOrderForm() {
   async function goToNextStep() {
     if (step === 0) {
       if (urlState === "analyzing") {
-        toast.info("Estamos analizando el enlace. Espera un momento.");
+        toast.info("Análisis del enlace en curso.");
         return;
       }
 
@@ -343,7 +343,7 @@ export function CreateOrderForm() {
       if (!hasResolvedName && currentName.length < 2) {
         focusField("productName", productNameInputRef);
         void form.trigger("productName");
-        toast.info("Completa el nombre del producto para continuar.");
+        toast.info("Ingresa el nombre del producto.");
         return;
       }
 
@@ -353,7 +353,7 @@ export function CreateOrderForm() {
       ) {
         focusField("estimatedPriceAmount", estimatedPriceInputRef);
         void form.trigger("estimatedPriceAmount");
-        toast.info("Ingresa el precio estimado para continuar.");
+        toast.info("Ingresa el precio estimado del producto.");
         return;
       }
 
@@ -367,12 +367,12 @@ export function CreateOrderForm() {
       const valid = await form.trigger(["destinationCountryId", "destinationCityId", "neededBy"]);
       if (!valid) return;
       if (!selectedOrigin) {
-        toast.error("Indica el pais de compra para continuar.");
+        toast.error("Selecciona el país de compra.");
         return;
       }
       if (!corridorAvailable) {
         form.setError("destinationCountryId", {
-          message: "No operamos esta combinacion de compra y entrega.",
+          message: "Ruta no habilitada para este país de compra y destino.",
         });
         return;
       }
@@ -389,15 +389,15 @@ export function CreateOrderForm() {
     if (!originCountryId) {
       const message =
         urlState === "resolved"
-          ? "No pudimos derivar la compra automaticamente para este destino."
-          : "Indica el pais de compra para continuar.";
+          ? "No se pudo determinar el país de compra para este destino."
+          : "Selecciona el país de compra.";
       toast.error(message);
       return;
     }
 
     if (!corridorAvailable) {
       form.setError("destinationCountryId", {
-        message: "No operamos esta combinacion de compra y entrega.",
+        message: "Ruta no habilitada para este país de compra y destino.",
       });
       return;
     }
@@ -414,23 +414,26 @@ export function CreateOrderForm() {
         sizeCategory: DEFAULT_SIZE,
         neededBy: values.neededBy ? new Date(values.neededBy).toISOString() : undefined,
       });
-      toast.success("Pedido creado. Estamos buscando al mejor viajero.");
+      toast.success("Pedido creado. Disponible para los viajeros de la ruta.");
       router.replace(`/comprar/${order.id}`);
     } catch (error) {
       if (error instanceof ApiError) {
         switch (error.code) {
           case "PROFILE_INCOMPLETE":
-            toast.error("Completa tu perfil (nombre y telefono) para continuar.");
+            toast.error("Completa tu perfil (nombre y teléfono) para continuar.");
             router.push("/onboarding?next=/comprar/nuevo");
+            return;
+          case "BUYER_PROFILE_REQUIRED":
+            toast.error("Activa el perfil de comprador para crear pedidos.");
             return;
           case "CORRIDOR_NOT_ENABLED":
             form.setError("destinationCountryId", {
-              message: "Aun no operamos esta ruta de compra y entrega.",
+              message: "Ruta no habilitada.",
             });
             return;
           case "CITY_NOT_IN_DESTINATION_COUNTRY":
             form.setError("destinationCityId", {
-              message: "La ciudad no pertenece al pais de destino.",
+              message: "La ciudad no pertenece al país de destino.",
             });
             return;
           case "VALIDATION_ERROR":
@@ -442,7 +445,7 @@ export function CreateOrderForm() {
             return;
         }
       }
-      toast.error("No pudimos crear el pedido. Intenta de nuevo.");
+      toast.error("No se pudo crear el pedido. Intenta de nuevo.");
     }
   }
 
@@ -493,9 +496,9 @@ export function CreateOrderForm() {
         {step === 0 && (
           <section className="space-y-4 rounded-[20px] border border-hairline bg-background p-5 sm:p-6">
             <div className="space-y-1">
-              <h2 className="title-md text-ink">Que quieres traer</h2>
+              <h2 className="title-md text-ink">Producto</h2>
               <p className="body-sm text-body-text">
-                Comparte el enlace del producto. Bringo intentara completar la informacion automaticamente.
+                El nombre y el precio se completan a partir del enlace cuando es posible.
               </p>
             </div>
 
@@ -514,10 +517,10 @@ export function CreateOrderForm() {
                     />
                   </FormControl>
                   {urlState === "idle" && (
-                    <FormDescription>Comparte el enlace del producto.</FormDescription>
+                    <FormDescription>URL de la página del producto en la tienda.</FormDescription>
                   )}
                   {urlState === "analyzing" && (
-                    <FormDescription>Analizando producto...</FormDescription>
+                    <FormDescription>Analizando enlace…</FormDescription>
                   )}
                   {urlState === "invalid" && (
                     <FormDescription className="text-semantic-down">Introduce un enlace válido.</FormDescription>
@@ -531,9 +534,9 @@ export function CreateOrderForm() {
               <div className="flex items-start gap-3 rounded-[12px] border border-semantic-down/30 bg-semantic-down/8 px-4 py-3">
                 <AlertCircle className="mt-0.5 size-4 shrink-0 text-semantic-down" />
                 <div className="space-y-1">
-                  <p className="caption-strong text-ink">No pudimos extraer toda la informacion automaticamente</p>
+                  <p className="caption-strong text-ink">Datos del producto incompletos</p>
                   <p className="caption text-body-text">
-                    Completa manualmente el nombre y el precio estimado para continuar.
+                    Ingresa el nombre y el precio estimado.
                   </p>
                 </div>
               </div>
@@ -613,7 +616,7 @@ export function CreateOrderForm() {
                       />
                     </FormControl>
                     <FormDescription>
-                      Si no se detecta automaticamente, ingresa aqui el precio aproximado.
+                      Precio aproximado en la tienda, si no se detectó desde el enlace.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -626,8 +629,8 @@ export function CreateOrderForm() {
         {step === 1 && (
           <section className="space-y-4 rounded-[20px] border border-hairline bg-background p-5 sm:p-6">
             <div className="space-y-1">
-              <h2 className="title-md text-ink">Donde quieres recibirlo</h2>
-              <p className="body-sm text-body-text">Solo indicas destino. La ruta se deriva automaticamente.</p>
+              <h2 className="title-md text-ink">Entrega</h2>
+              <p className="body-sm text-body-text">La ruta se determina a partir del país de compra y el país de entrega.</p>
             </div>
 
             <FormField
@@ -635,7 +638,7 @@ export function CreateOrderForm() {
               name="destinationCountryId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Pais de entrega</FormLabel>
+                  <FormLabel>País de entrega</FormLabel>
                   <Select
                     onValueChange={(value) => {
                       field.onChange(value);
@@ -649,8 +652,8 @@ export function CreateOrderForm() {
                         <SelectValue
                           placeholder={
                             corridors.isLoading
-                              ? "Cargando destinos..."
-                              : "¿En que pais quieres recibirlo?"
+                              ? "Cargando destinos…"
+                              : "Selecciona el país"
                           }
                         />
                       </SelectTrigger>
@@ -682,7 +685,7 @@ export function CreateOrderForm() {
                     <FormControl>
                       <SelectTrigger className="h-12 w-full rounded-[12px]">
                         <SelectValue
-                          placeholder={destinationCountryId ? "Elige la ciudad" : "Primero elige el pais"}
+                          placeholder={destinationCountryId ? "Selecciona la ciudad" : "Selecciona primero el país"}
                         />
                       </SelectTrigger>
                     </FormControl>
@@ -696,7 +699,7 @@ export function CreateOrderForm() {
                   </Select>
                   {destinationCountryId && destinationCityId && (
                     <FormDescription>
-                      Guardaremos este pais y ciudad para prellenar tus proximos pedidos.
+                      El país y la ciudad se guardan como valores predeterminados para próximos pedidos.
                     </FormDescription>
                   )}
                   <FormMessage />
@@ -706,7 +709,7 @@ export function CreateOrderForm() {
 
             {destinationCountryId && !detectedOrigin && (
               <FormItem>
-                <FormLabel>Pais de compra</FormLabel>
+                <FormLabel>País de compra</FormLabel>
                 <Select
                   onValueChange={setManualOriginCountryId}
                   value={manualOriginCountryId}
@@ -714,7 +717,7 @@ export function CreateOrderForm() {
                 >
                   <FormControl>
                     <SelectTrigger className="h-12 w-full rounded-[12px]">
-                      <SelectValue placeholder="No lo detectamos: selecciona pais de compra" />
+                      <SelectValue placeholder="Selecciona el país de compra" />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
@@ -726,19 +729,19 @@ export function CreateOrderForm() {
                   </SelectContent>
                 </Select>
                 <FormDescription>
-                  Solo aparece cuando no podemos inferir el pais de compra desde el enlace.
+                  Requerido cuando el país de compra no se puede determinar desde el enlace.
                 </FormDescription>
               </FormItem>
             )}
 
             {detectedOrigin && destinationCountry && (
               <div className="rounded-[14px] bg-surface-soft p-4">
-                <p className="caption-strong text-ink">Ruta derivada automaticamente</p>
+                <p className="caption-strong text-ink">Ruta</p>
                 <p className="body-md mt-1 text-ink">
                   {isoToFlag(detectedOrigin.iso2)} {detectedOrigin.name} {"->"} {isoToFlag(destinationCountry.iso2)} {destinationCountry.name}
                 </p>
                 <p className="caption mt-1 text-body-text">
-                  Detectamos {detectedOrigin.name} como pais de compra desde el enlace.
+                  País de compra obtenido del enlace.
                 </p>
               </div>
             )}
@@ -748,7 +751,7 @@ export function CreateOrderForm() {
               name="neededBy"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Fecha limite de entrega (opcional)</FormLabel>
+                  <FormLabel>Fecha límite de entrega (opcional)</FormLabel>
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -759,7 +762,7 @@ export function CreateOrderForm() {
                         form.setValue("neededBy", "", { shouldValidate: true });
                       }}
                     >
-                      Sin fecha limite
+                      Sin fecha límite
                     </Button>
                     <Button
                       type="button"
@@ -806,8 +809,8 @@ export function CreateOrderForm() {
                   </FormControl>
                   <FormDescription>
                     {field.value
-                      ? "Usaremos esta fecha como prioridad de entrega."
-                      : "Sin fecha limite. Recomendado: usa las opciones rapidas."}
+                      ? "Fecha usada como prioridad de entrega."
+                      : "Sin fecha límite."}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
@@ -820,7 +823,7 @@ export function CreateOrderForm() {
           <section className="space-y-4 rounded-[20px] border border-hairline bg-surface-strong p-5 sm:p-6">
             <div className="space-y-1">
               <h2 className="title-md text-ink">Resumen del pedido</h2>
-              <p className="body-sm text-body-text">Revisa los datos antes de crear tu pedido.</p>
+              <p className="body-sm text-body-text">Verifica los datos antes de crear el pedido.</p>
             </div>
 
             <div className="rounded-[14px] border border-hairline bg-background p-4">
@@ -871,7 +874,7 @@ export function CreateOrderForm() {
               onClick={goToPreviousStep}
               className="h-12 rounded-full px-8 font-semibold"
             >
-              Atras
+              Atrás
             </Button>
           )}
 
@@ -891,7 +894,7 @@ export function CreateOrderForm() {
               disabled={form.formState.isSubmitting || !corridorAvailable}
               className="h-12 rounded-full px-8 text-base font-semibold"
             >
-              {form.formState.isSubmitting ? "Creando pedido..." : "Crear pedido"}
+              {form.formState.isSubmitting ? "Creando pedido…" : "Crear pedido"}
             </Button>
           )}
 
@@ -902,7 +905,7 @@ export function CreateOrderForm() {
 
         {!corridorAvailable && step >= 1 && destinationCountryId && (
           <p className="caption text-semantic-down">
-            No encontramos una ruta habilitada para este enlace y destino. Prueba con otro pais de entrega o enlace.
+            Ruta no habilitada para este país de compra y destino.
           </p>
         )}
       </form>

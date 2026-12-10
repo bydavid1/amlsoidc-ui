@@ -37,8 +37,7 @@ Un viaje es **ruta + fecha**. Nada más.
 > **La capacidad numérica se eliminó del modelo** en el cambio al modelo de
 > reclamo. "Si cabe o no" lo juzga el viajero encargo por encargo. Si ves copy o
 > documentación que hable de "capacidad disponible", está desactualizado
-> (→ R-27: el copy de la landing todavía dice *"Publica tu viaje: ruta, fecha y
-> capacidad"*).
+> (→ R-27, corregido en la landing el 2026-12-10).
 
 ## Cerrar ≠ cancelar
 
@@ -47,12 +46,14 @@ claridad:
 
 | Acción | Qué pasa | Mensaje actual |
 |--------|----------|----------------|
-| **Cerrar** | Deja de recibir claims nuevos. **Los encargos activos siguen su curso** | "Viaje cerrado. Ya no verás encargos disponibles para este viaje." |
-| **Cancelar** | Cancela los claims activos: los encargos vuelven a pendiente, o pasan a disputa si ya se compró | — |
+| **Cerrar** | Deja de recibir claims nuevos. **Los encargos activos siguen su curso** | "Viaje cerrado. No admite nuevos encargos; los encargos reclamados continúan." |
+| **Cancelar** | Cancela los claims activos: los encargos vuelven a pendiente, o pasan a disputa si ya se compró | "Viaje cancelado. Encargos afectados: {n}." |
 
-El mensaje de cierre es bueno: explica la consecuencia, no solo confirma la
-acción. El de cancelación debería advertir del efecto sobre los encargos ya
-reclamados **antes** de ejecutarlo.
+Hasta el 2026-12-10 el mensaje de cancelación decía que los pedidos "volverán a
+asignarse automáticamente", lo que contradice el modelo (no hay asignación
+automática), y el de publicación prometía un aviso de pedidos compatibles que no
+existe. Ambos se corrigieron. La cancelación debería advertir del efecto sobre los
+encargos ya reclamados **antes** de ejecutarla.
 
 ## Manejo de errores
 
@@ -71,10 +72,10 @@ viaje cambia qué encargos se pueden descubrir. Bien visto.
 
 ## Deuda y riesgos
 
-Sin riesgos con id propios. Lo que hay es deuda de alcance:
+Sin riesgos con id propios. El formulario de creación mapea `PROFILE_INCOMPLETE`,
+`TRAVELER_PROFILE_REQUIRED`, `CORRIDOR_NOT_ENABLED`, `TRIP_ARRIVAL_IN_PAST` y
+`VALIDATION_ERROR`. Deuda de alcance:
 
-- **Códigos sin mapear** que este flujo puede devolver: `PROFILE_INCOMPLETE`,
-  `TRAVELER_PROFILE_REQUIRED`, `CORRIDOR_NOT_ENABLED`, `TRIP_ARRIVAL_IN_PAST`.
 - **No hay confirmación al cancelar** un viaje con encargos reclamados, ni aviso
   del efecto sobre esos encargos.
 - **No hay edición de viaje**: corregir una fecha obliga a cancelar y crear otro
@@ -88,9 +89,10 @@ Sin riesgos con id propios. Lo que hay es deuda de alcance:
 
 ## Pendientes
 
-- [ ] Mapear los códigos de error que faltan
+- [x] *2026-12-10* Mapear los códigos de error del formulario de creación
 - [ ] Diálogo de confirmación al cancelar, con el número de encargos afectados
 - [ ] Aclarar en la UI si la ciudad de destino importa (depende de → R-34)
 - [ ] Edición de viaje *(requiere API)*
-- [ ] Corregir el copy de la landing que menciona capacidad (→ R-27)
+- [x] *2026-12-10* Corregir el copy de la landing que menciona capacidad (→ R-27)
+- [x] *2026-12-10* Corregir los mensajes de publicación y cancelación que describían comportamiento inexistente
 - [ ] e2e: publicar viaje → ver encargos disponibles → reclamar

@@ -17,8 +17,8 @@ import { apiGet, apiGetWithMeta, apiPost, apiPatch } from "@/lib/api/client";
 ```
 
 **Nunca** `fetch` ni `axios` directo desde un componente: te saltas el envelope,
-el manejo de errores y el refresh *single-flight*. (La única excepción actual es
-la página de checkout sandbox, y es parte del hallazgo R-01.)
+el manejo de errores y el refresh *single-flight*. (La única excepción es la
+consulta de corredores de la landing, un Server Component que usa `API_URL`.)
 
 | Helper | Cuándo |
 |--------|--------|
@@ -96,17 +96,21 @@ fallo total del registro (R-02).
 
 ## El refresh *single-flight*: no lo toques sin entenderlo
 
-El backend **rota** el refresh token en cada uso y **detecta reuso** revocando toda
-la familia de la sesión. **Dos refresh concurrentes con el mismo token matan la
-sesión.**
+El backend **rota** el refresh token en cada uso con rotación condicional
+(R-21): si dos refresh llegan con el mismo token, el segundo recibe
+`401 REFRESH_TOKEN_REUSED` y se revoca toda la familia. **Dos refresh
+concurrentes con el mismo token matan la sesión.**
 
 Por eso todas las peticiones que reciben `401 UNAUTHENTICATED` esperan **la misma
 promesa** de refresh y se reintentan **una vez** (`original._retried`).
 
 No es una optimización: es un requisito del contrato.
 
-Hueco conocido (→ R-07): es *single-flight* **por pestaña**. Dos pestañas pueden
-rotar el mismo token y matar ambas sesiones.
+Entre pestañas (→ R-07, 2026-12-10): la rotación se serializa con el lock
+`bringo.auth.refresh` de la Web Locks API, dentro del lock se **relee** el
+refresh de `localStorage` (nunca se reenvía uno ya consumido) y el token nuevo se
+difunde por el `BroadcastChannel` `bringo.auth`. Sin Web Locks queda solo el
+*single-flight* por pestaña.
 
 ## Claves de consulta: jerárquicas siempre
 
@@ -120,10 +124,10 @@ rotar el mismo token y matar ambas sesiones.
 Permite invalidar por prefijo: `invalidateQueries({ queryKey: ["orders"] })`
 invalida listas y detalles.
 
-## Listados: cursor real vs no
+## Listados paginados
 
 ```ts
-// SOLO /orders y /trips tienen cursor real
+// patrón de /orders y /trips; aplicable a cualquier listado con meta.nextCursor
 useInfiniteQuery({
   queryKey: ["orders", "list", { status: status ?? "ALL" }],
   queryFn: ({ pageParam }) =>
@@ -133,14 +137,16 @@ useInfiniteQuery({
 })
 ```
 
-| Endpoint | Cursor real |
-|----------|-------------|
-| `GET /orders`, `GET /trips` | ✅ |
-| `GET /assignments`, `GET /notifications`, todo `/admin/*` | ❌ **aceptan `cursor` y lo ignoran** (→ R-06) |
-| `GET /countries`, `/countries/:id/cities` | Offset (`page`, `pageSize`) |
+| Endpoint | Cursor real (`meta.nextCursor`) | UI |
+|----------|-------------------------------|----|
+| `GET /orders`, `GET /trips` | ✅ | `useInfiniteQuery` |
+| `GET /assignments`, `GET /notifications` | ✅ desde 2026-12-10 (R-06/R-45) | Solo primera página (deuda de UI) |
+| `GET /admin/orders`, `/admin/users`, `/admin/disputes`, `/admin/kyc/cases`, `/admin/identity/blocklist`, `/admin/payouts`, `/admin/refunds` | ✅ desde 2026-12-10 | Solo primera página (deuda de UI) |
+| `GET /countries`, `/countries/:id/cities` | Offset (`page`, `pageSize`) | `pageSize: 100` |
 
-**No construyas `useInfiniteQuery` sobre un endpoint sin cursor real:** devolverá
-siempre la primera página y el usuario verá un scroll que repite.
+`data` sigue siendo un array; `meta.nextCursor` es `null` cuando no hay más. Un
+cursor corrupto devuelve `400 INVALID_CURSOR`. Para paginar en la UI, usa
+`apiGetWithMeta` + `useInfiniteQuery` con `getNextPageParam: (last) => last.nextCursor`.
 
 ## Polling
 

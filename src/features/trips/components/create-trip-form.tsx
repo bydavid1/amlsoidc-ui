@@ -106,7 +106,7 @@ export function CreateTripForm() {
         arrivalDate: new Date(values.arrivalDate).toISOString(),
       });
       await tripsApi.publish(trip.id);
-      toast.success("Viaje publicado. Te avisaremos cuando haya pedidos compatibles.");
+      toast.success("Viaje publicado. Consulta los encargos compatibles desde el viaje.");
       router.replace("/viajar");
     } catch (error) {
       if (error instanceof ApiError) {
@@ -115,8 +115,11 @@ export function CreateTripForm() {
             toast.error("Completa tu perfil (nombre y teléfono) para continuar.");
             router.push("/onboarding?next=/viajar/nuevo");
             return;
+          case "TRAVELER_PROFILE_REQUIRED":
+            toast.error("Activa el perfil de viajero para publicar viajes.");
+            return;
           case "CORRIDOR_NOT_ENABLED":
-            form.setError("corridorKey", { message: "Aún no operamos esta ruta." });
+            form.setError("corridorKey", { message: "Ruta no habilitada." });
             return;
           case "TRIP_ARRIVAL_IN_PAST":
             form.setError("arrivalDate", { message: "La fecha debe ser futura." });
@@ -130,7 +133,7 @@ export function CreateTripForm() {
             return;
         }
       }
-      toast.error("No pudimos crear el viaje. Intenta de nuevo.");
+      toast.error("No se pudo crear el viaje. Intenta de nuevo.");
     }
   }
 

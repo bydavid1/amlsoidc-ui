@@ -22,6 +22,16 @@ export const paymentsApi = {
   checkout(orderId: string): Promise<{ checkoutUrl: string; amount: number; currency: string }> {
     return apiPost(`/orders/${orderId}/payment/checkout`);
   },
+  /**
+   * Resolución del checkout SANDBOX (R-01): endpoint autenticado del comprador,
+   * con verificación de propiedad en la API. Solo existe con el proveedor sandbox,
+   * que no puede arrancar en producción. Ningún secreto viaja al navegador.
+   */
+  async confirmSandbox(orderId: string, approved: boolean): Promise<Payment> {
+    return paymentSchema.parse(
+      await apiPost<Payment>(`/orders/${orderId}/payment/sandbox-confirm`, { approved }),
+    );
+  },
 };
 
 export function usePayment(orderId: string, enabled = true) {
@@ -30,6 +40,41 @@ export function usePayment(orderId: string, enabled = true) {
     queryFn: () => paymentsApi.get(orderId),
     enabled,
     refetchInterval: 30_000,
+  });
+}
+
+/** Aprobar o rechazar el pago en el checkout sandbox. */
+export function useConfirmSandboxPayment(orderId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (approved: boolean) => paymentsApi.confirmSandbox(orderId, approved),
+    onSuccess: (payment) => {
+      void queryClient.invalidateQueries({ queryKey: ["payments", orderId] });
+      void queryClient.invalidateQueries({ queryKey: ["orders", "detail", orderId] });
+      if (payment.status === "PAID") {
+        toast.success("Pago aprobado (sandbox).");
+      } else {
+        toast.error("Pago rechazado (sandbox).");
+      }
+    },
+    onError: (error) => {
+      if (error instanceof ApiError) {
+        if (error.code === "PAYMENT_NOT_STARTED") {
+          toast.error("El pago no se ha iniciado. Inicia el checkout desde el pedido.");
+          return;
+        }
+        if (error.code === "NOT_FOUND") {
+          toast.error("Checkout sandbox no disponible para este pedido.");
+          return;
+        }
+        if (error.status === 409) {
+          toast.info("El estado del pago cambió. Se actualizó la información.");
+          void queryClient.invalidateQueries({ queryKey: ["payments", orderId] });
+          return;
+        }
+      }
+      toast.error("No se pudo procesar el pago sandbox.");
+    },
   });
 }
 
@@ -48,7 +93,7 @@ export function useStartCheckout(orderId: string) {
         void queryClient.invalidateQueries({ queryKey: ["payments", orderId] });
         return;
       }
-      toast.error("No pudimos iniciar el pago. Intenta de nuevo.");
+      toast.error("No se pudo iniciar el pago. Intenta de nuevo.");
     },
   });
 }

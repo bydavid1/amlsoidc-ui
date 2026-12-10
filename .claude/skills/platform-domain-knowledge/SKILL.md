@@ -66,8 +66,8 @@ humanos ("Otro viajero tomó este encargo primero") y refrescar la lista.
 - ❌ **Capacidad numérica del viaje** (se eliminó del modelo de datos)
 - ❌ Calificación mutua comprador ↔ viajero
 
-⚠️ **El copy de la landing sigue prometiendo todo eso** (→ R-27). No lo tomes como
-especificación.
+El copy de la UI se alineó con esto el 2026-12-10 (→ R-27). Ningún texto de la
+UI es especificación.
 
 ## 4. Flujos de cumplimiento: importan para la UI
 
@@ -81,9 +81,9 @@ especificación.
 por umbral de monto, y se congela en cada encargo al crearlo.
 
 **Por qué importa:** las acciones disponibles y los estados que se muestran
-cambian según el flujo. Caso ya detectado: `canConfirmPurchase` no comprueba el
-flujo, pero el backend exige Flujo A, así que el botón puede aparecer y devolver
-`409 PROCUREMENT_MANAGED_BY_BRINGO` (→ R-29).
+cambian según el flujo. El comprador nunca registra la compra: la acción del
+comprador se retiró de la API y de la UI (→ R-29, 2026-12-10). En Flujo A la
+registra el viajero (`POST /assignments/:id/confirm-purchase`).
 
 **Regla:** no mezcles la UI de dos flujos en un componente con muchos `if`.
 Separa por flujo y comparte solo lo genuinamente común.
@@ -142,9 +142,10 @@ puede confirmar la compra (`409 PAYMENT_REQUIRED`).
 Un viajero **no puede reclamar su primer encargo sin KYC aprobado**:
 `403 KYC_REQUIRED`.
 
-Y hoy: ese código **no está mapeado**, y **no hay ninguna pantalla** para enviar
-el expediente ni para aprobarlo. Es el peor error de UX de la aplicación
-(→ FE-E4, FE-E3).
+Desde el 2026-12-10 el código está mapeado con acceso a `/verificacion`, donde
+el viajero envía o reenvía el expediente; Operaciones lo revisa en `/admin/kyc`
+(rol `RIESGO_LEGAL`). El límite de valor del viajero también se aplica al
+reclamar: `403 TRAVELER_LIMIT_EXCEEDED` (R-05).
 
 ## 8. Glosario (usar estos términos exactos)
 

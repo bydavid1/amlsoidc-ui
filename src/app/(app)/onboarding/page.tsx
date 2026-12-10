@@ -25,9 +25,9 @@ export default function OnboardingPage() {
     return (
       <div className="mx-auto max-w-[720px] space-y-8 px-6 py-16">
         <div className="space-y-3 text-center">
-          <h1 className="display-md text-ink">Antes de continuar, completa tu perfil</h1>
+          <h1 className="display-md text-ink">Completar perfil</h1>
           <p className="body-md text-body-text">
-            Necesitamos tu nombre y teléfono para coordinar pedidos y entregas.
+            Nombre y teléfono, requeridos para coordinar pedidos y entregas.
           </p>
         </div>
 
@@ -35,7 +35,7 @@ export default function OnboardingPage() {
           <CardContent className="space-y-6 p-6 sm:p-8">
             <ProfileForm />
             <p className="body-sm text-body-text">
-              Cuando guardes tu perfil, aquí mismo verás la activación de comprador y viajero.
+              Al guardar el perfil se habilita la activación de los perfiles de comprador y viajero.
             </p>
           </CardContent>
         </Card>
@@ -55,7 +55,7 @@ export default function OnboardingPage() {
       toast.success(kind === "BUYER" ? "Perfil de comprador activo" : "Perfil de viajero activo");
       router.push(kind === "BUYER" ? "/comprar" : "/viajar");
     } catch {
-      toast.error("No pudimos activar el perfil. Intenta de nuevo.");
+      toast.error("No se pudo activar el perfil. Intenta de nuevo.");
     } finally {
       setBusy(null);
     }
@@ -64,9 +64,9 @@ export default function OnboardingPage() {
   return (
     <div className="mx-auto max-w-[900px] space-y-10 px-6 py-16">
       <div className="space-y-3 text-center">
-        <h1 className="display-md text-ink">¿Qué quieres hacer en Bringo?</h1>
+        <h1 className="display-md text-ink">Perfiles</h1>
         <p className="body-md text-body-text">
-          {user?.email} — puedes activar ambos perfiles cuando quieras.
+          {user?.email} — se pueden activar ambos perfiles.
         </p>
         <div>
           <Button
@@ -85,10 +85,10 @@ export default function OnboardingPage() {
             <span className="flex size-12 items-center justify-center rounded-full bg-surface-strong">
               <Package className="size-6 text-primary" />
             </span>
-            <h2 className="title-md text-ink">Quiero comprar</h2>
+            <h2 className="title-md text-ink">Comprador</h2>
             <p className="body-md text-body-text flex-1">
-              Pide productos de otro país y un viajero verificado te los trae.
-              El sistema elige al mejor viajero por ti.
+              Solicita productos de otro país. Un viajero verificado con viaje en la
+              ruta reclama el pedido y lo trae.
             </p>
             {hasRole("BUYER") ? (
               <Button
@@ -115,10 +115,10 @@ export default function OnboardingPage() {
             <span className="flex size-12 items-center justify-center rounded-full bg-surface-strong">
               <Plane className="size-6 text-primary" />
             </span>
-            <h2 className="title-md text-ink">Quiero viajar</h2>
+            <h2 className="title-md text-ink">Viajero</h2>
             <p className="body-md text-body-text flex-1">
-              Publica tu viaje, lleva encargos compatibles
-              con tu capacidad y gana reputación.
+              Publica tu viaje, elige encargos compatibles con la ruta y recibe el
+              pago indicado en cada encargo.
             </p>
             {hasRole("TRAVELER") ? (
               <Button

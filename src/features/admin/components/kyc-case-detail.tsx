@@ -31,6 +31,7 @@ import {
 } from "@/features/admin/kyc-format";
 import { cn } from "@/lib/utils";
 
+/** Estados que admiten decisión. APPROVED y REJECTED son finales: la API responde 409 (R-18). */
 const ACTIVE_STATUSES = ["SUBMITTED", "IN_REVIEW", "RETRY_REQUESTED"];
 
 function DecisionDialog({
@@ -243,6 +244,12 @@ export function KycCaseDetail({ caseId }: { caseId: string }) {
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {!canDecide && (
+        <p className="body-sm text-body-text">
+          Expediente con decisión final. No admite nuevas decisiones.
+        </p>
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">

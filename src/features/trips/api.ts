@@ -40,7 +40,7 @@ export const tripsApi = {
     return tripSchema.parse(await apiPost<Trip>(`/trips/${tripId}/close`));
   },
 
-  /** El backend re-matchea automáticamente los pedidos afectados. */
+  /** Cancela los assignments activos: los pedidos vuelven a PENDING_ASSIGNMENT (o a DISPUTED si ya se compraron). */
   cancel(tripId: string): Promise<{ affectedOrderIds: string[] }> {
     return apiPost(`/trips/${tripId}/cancel`);
   },

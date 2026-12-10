@@ -179,11 +179,18 @@ export function BlocklistManager() {
   const [search, setSearch] = useState<DocumentForm>(EMPTY_DOCUMENT);
   const unblock = useUnblockDocument();
 
-  const searchParams = useMemo(
-    () => (isCompleteDocument(search) ? search : {}),
+  const searchDocument = useMemo(
+    () =>
+      isCompleteDocument(search)
+        ? {
+            countryIso2: search.countryIso2.trim().toUpperCase(),
+            type: search.type,
+            number: search.number.trim(),
+          }
+        : undefined,
     [search],
   );
-  const blocklist = useBlocklist(searchParams);
+  const blocklist = useBlocklist(searchDocument);
 
   return (
     <div className="space-y-6">

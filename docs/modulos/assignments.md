@@ -12,8 +12,8 @@ Ficheros: `src/features/assignments/**`,
 
 | Fichero | Qué es |
 |---------|--------|
-| `api.ts` | `listAvailableOrders`, `claim`, `listMine`, `markReceived`, `markInTransit`, `setReceivingAddress` |
-| `hooks.ts` | `useAvailableOrders`, `useClaimOrder`, `useMyAssignments`, y hooks de acción |
+| `api.ts` | `listAvailableOrders`, `claim`, `listMine`, `markReceived`, `markInTransit`, `setReceivingAddress`, `confirmPurchase` (Flujo A), `confirmDirectDelivery` (Flujos A/B), `travelerNextAction` |
+| `hooks.ts` | `useAvailableOrders`, `useClaimOrder`, `useMyAssignments`, y hooks de acción (`useMarkReceived`, `useMarkInTransit`, `useConfirmPurchase`, `useConfirmDirectDelivery`, `useSetReceivingAddress`) |
 | `components/available-orders.tsx` | Descubrimiento y reclamo |
 | `components/assignment-board.tsx` | Encargos en curso del viajero |
 
@@ -23,10 +23,12 @@ Ficheros: `src/features/assignments/**`,
 |--------|------|------|
 | GET | `/trips/:tripId/available-orders` | Tope de 50 en el backend, sin paginación |
 | POST | `/trips/:tripId/claim/:orderId` | El primero gana |
-| GET | `/assignments` | **Sin cursor real** (→ R-06) |
+| GET | `/assignments` | Cursor real (`meta.nextCursor`) desde el 2026-12-10; la UI pide solo la primera página (`limit: 50`) |
 | POST | `/assignments/:id/mark-received` | |
 | POST | `/assignments/:id/mark-in-transit` | |
-| POST | `/assignments/:id/set-receiving-address` | |
+| POST | `/assignments/:id/set-receiving-address` | La dirección solo la ve Operaciones (R-30) |
+| POST | `/assignments/:id/confirm-purchase` | Flujo A: el viajero compra con su dinero |
+| POST | `/assignments/:id/confirm-direct-delivery` | Flujos A/B: entrega directa al comprador |
 
 ## El modelo: el viajero elige
 
@@ -40,20 +42,25 @@ Ficheros: `src/features/assignments/**`,
 **No hay asignación automática, ni scoring, ni ventana de aceptación.** Si ves
 copy que diga lo contrario, está desactualizado (→ R-27).
 
-## La carrera del reclamo, bien manejada
+## Errores del reclamo
 
-```ts
-onError: (error) => {
-  if (code === "ORDER_ALREADY_TAKEN")
-    → "Otro viajero tomó este encargo primero." + invalidar
-  if (status === 409)
-    → "Este encargo ya no está disponible." + invalidar
-}
-```
+| `code` | Tratamiento |
+|--------|-------------|
+| `KYC_REQUIRED` | "Verificación de identidad requerida para reclamar el primer encargo." con acción **Verificar identidad** → `/verificacion` |
+| `TRAVELER_LIMIT_EXCEEDED` | El valor del encargo supera el límite del viajero (R-05); invalida los disponibles |
+| `BLOCKED_DOCUMENT` | Documento no habilitado; contactar a soporte |
+| `TRAVELER_PROFILE_REQUIRED` | Activar el perfil de viajero |
+| `TRIP_NOT_OPEN` | El viaje debe estar publicado; invalida viajes |
+| `ORDER_ALREADY_TAKEN` | "Otro viajero reclamó este encargo primero." e invalidación |
+| `ORDER_NOT_COMPATIBLE` | Ruta o fecha no compatible; invalidación |
+| Otro `409` | "Este encargo ya no está disponible." e invalidación |
 
-Es el manejo correcto: la carrera es **esperada** en este modelo (el backend la
-resuelve con un índice único parcial en PostgreSQL), no es un error del sistema.
-El mensaje lo explica en términos humanos y la lista se refresca.
+La carrera del reclamo es **esperada** en este modelo (el backend la resuelve con
+un índice único parcial en PostgreSQL), no es un error del sistema.
+
+Las acciones sobre un encargo reclamado (`useAssignmentAction`) mapean
+`PAYMENT_REQUIRED`, `RECEIVING_ADDRESS_MISSING` y cualquier `409` (avisa e
+invalida).
 
 ## Polling
 
@@ -65,7 +72,8 @@ constante sin pausa en segundo plano (→ FE-E9).
 
 Para cada encargo reclamado: producto, tamaño, **su pago** (`travelerReward`,
 nunca la comisión), ciudad de destino, estado del pedido y del sub-flujo, señal de
-servicio pagado, y la dirección de recepción registrada.
+pedido pagado, y la dirección de recepción registrada. El diálogo de dirección
+indica que solo la ve Operaciones; el comprador no tiene acceso a ella (R-30).
 
 Muestra también `NEXT_PUBLIC_HUB_ADDRESS` cuando está definida: la dirección del
 punto de consolidación donde el viajero debe entregar.
@@ -74,21 +82,12 @@ La regla de visibilidad se respeta: el viajero **solo** ve su pago.
 
 ---
 
-## ⚠️ El gate de KYC sin salida (→ FE-E4)
+## Gate de KYC (FE-E4, resuelto 2026-12-10)
 
-Un viajero que intenta reclamar su **primer** encargo sin KYC aprobado recibe
-`403 KYC_REQUIRED`. Ese código **no está mapeado**, así que el usuario ve
-*"No pudimos reclamar el encargo."*
-
-No sabe qué le falta. Y si lo supiera, **no hay ninguna pantalla donde enviar el
-expediente** (→ FE-E3, R-17).
-
-**Es el peor error de UX de la aplicación**: bloquea al usuario en el momento
-exacto de convertir, sin decirle por qué y sin darle salida.
-
-Arreglo mínimo mientras no exista la pantalla: mapear el código a un mensaje que
-explique que hace falta verificar la identidad y cómo hacerlo (aunque sea por
-soporte).
+`403 KYC_REQUIRED` está mapeado con un mensaje explícito y un acceso directo a
+`/verificacion`, donde el viajero envía o reenvía su expediente
+([kyc.md](kyc.md)). La pestaña **Verificación** del espacio de viajar da acceso
+permanente a la misma pantalla.
 
 ---
 
@@ -96,27 +95,26 @@ soporte).
 
 | Id | Sev | Qué |
 |----|-----|-----|
-| R-06 | P1 | `GET /assignments` acepta `cursor` y lo ignora: `useMyAssignments` usa `useQuery`, no `useInfiniteQuery`, porque no hay nada que paginar |
-| R-05 | P1 | El límite de valor del viajero no se aplica en el backend: la UI puede ofrecer encargos que un control de riesgo debería haber filtrado |
+| R-06 | P1 | Backend resuelto el 2026-12-10: `GET /assignments` pagina con `meta.nextCursor`. `useMyAssignments` sigue con `useQuery` (primera página): deuda de UI |
+| R-05 | — | El backend aplica el límite al reclamar (`403 TRAVELER_LIMIT_EXCEEDED`); la UI lo mapea. El descubrimiento todavía puede listar encargos por encima del límite |
 | R-34 | P2 | La compatibilidad solo compara países: se ofrecen encargos de otra ciudad del país de destino |
 
 **Además, no cubierto por un id:**
 
 - El descubrimiento tiene un tope de 50 sin paginación ni ordenación
   configurable: con volumen, el viajero verá siempre los mismos encargos.
-- Códigos sin mapear: `KYC_REQUIRED`, `TRIP_NOT_OPEN`, `ORDER_NOT_COMPATIBLE`.
 - No hay forma de **soltar** un encargo reclamado: el viajero que se arrepiente
   tiene que cancelar el viaje entero (que arrastra todos los demás encargos).
 - No hay acciones del viajero centralizadas equivalentes a `buyerActions`: cada
   componente decide qué botón mostrar por su cuenta.
-- Sin pruebas.
+- Sin pruebas de componentes.
 
 ## Pendientes
 
-- [ ] **Mapear `KYC_REQUIRED`** con un mensaje útil (→ FE-E4)
-- [ ] Mapear `TRIP_NOT_OPEN` y `ORDER_NOT_COMPATIBLE`
-- [ ] Paginación del descubrimiento y del board en cuanto la API la soporte
-      (→ R-06)
+- [x] *2026-12-10* Mapear `KYC_REQUIRED` con acceso a `/verificacion` (→ FE-E4)
+- [x] *2026-12-10* Mapear `TRIP_NOT_OPEN`, `ORDER_NOT_COMPATIBLE`, `TRAVELER_LIMIT_EXCEEDED`, `BLOCKED_DOCUMENT`, `TRAVELER_PROFILE_REQUIRED`
+- [ ] Paginación del board con `useInfiniteQuery` (→ R-06; la API ya la soporta).
+      El descubrimiento sigue con tope de 50 en el backend
 - [ ] Centralizar las acciones del viajero como espejo de invariantes, igual que
       `buyerActions`
 - [ ] Pausar el polling en segundo plano

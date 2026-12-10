@@ -56,8 +56,8 @@ Query, `useAuth`, manejadores de eventos, `useRouter` / `usePathname` /
 `useSearchParams`, o `tokenStore`.
 
 ⚠️ **No uses `NEXT_PUBLIC_API_URL` desde un Server Component.** Es una URL de
-navegador; en un contenedor `localhost` no es la API. Ya pasa en la landing
-(→ R-40).
+navegador; en un contenedor `localhost` no es la API. En el servidor usa
+`API_URL` (la landing lo hace así desde el 2026-12-10, → R-40).
 
 ⚠️ `tokenStore` desde el servidor devuelve `null` por diseño. La lógica que
 dependa de ello se rompe **en silencio**.

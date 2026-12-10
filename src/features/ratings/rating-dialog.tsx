@@ -19,12 +19,12 @@ import { ApiError } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
 /**
- * Calificación mutua tras DELIVERED. Cuando ambas partes califican, el
- * backend cierra el pedido a COMPLETED automáticamente.
+ * Calificación del comprador tras DELIVERED (no hay calificación mutua).
+ * La API cierra el pedido a COMPLETED y lo indica con `completed`.
  */
 export function RatingDialog({
   orderId,
-  title = "Califica tu experiencia",
+  title = "Calificar pedido",
   trigger,
 }: {
   orderId: string;
@@ -40,7 +40,7 @@ export function RatingDialog({
 
   async function submit() {
     if (score < 1) {
-      toast.error("Elige de 1 a 5 estrellas.");
+      toast.error("Selecciona de 1 a 5 estrellas.");
       return;
     }
     setSubmitting(true);
@@ -48,8 +48,8 @@ export function RatingDialog({
       const result = await ordersApi.rate(orderId, score, comment.trim() || undefined);
       toast.success(
         result.completed
-          ? "¡Pedido completado! Gracias por calificar."
-          : "Gracias por tu calificación.",
+          ? "Calificación registrada. Pedido completado."
+          : "Calificación registrada.",
       );
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -66,7 +66,7 @@ export function RatingDialog({
           return;
         }
       }
-      toast.error("No pudimos guardar tu calificación.");
+      toast.error("No se pudo registrar la calificación.");
     } finally {
       setSubmitting(false);
     }
@@ -79,7 +79,7 @@ export function RatingDialog({
         <DialogHeader>
           <DialogTitle className="title-lg text-ink">{title}</DialogTitle>
           <DialogDescription className="body-md text-body-text">
-            Tu calificación nos ayuda a mejorar el servicio y reconocer a los mejores viajeros.
+            La calificación se suma a la reputación del viajero.
           </DialogDescription>
         </DialogHeader>
 
@@ -107,7 +107,7 @@ export function RatingDialog({
         </div>
 
         <Textarea
-          placeholder="Cuéntanos cómo fue la experiencia (opcional)"
+          placeholder="Comentario (opcional)"
           maxLength={1000}
           value={comment}
           onChange={(e) => setComment(e.target.value)}

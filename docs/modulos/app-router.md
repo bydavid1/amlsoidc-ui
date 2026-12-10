@@ -32,17 +32,23 @@ app/
 │   │   ├── nuevo/
 │   │   ├── encargos/
 │   │   └── [tripId]/encargos/
+│   ├── verificacion/                     KYC del viajero
 │   ├── cuenta/
 │   └── notificaciones/
 │
-└── (admin)/admin/          requiere rol ADMIN → RequireAuth + comprobación
-    ├── page.tsx            "Dinero"
-    ├── operacion/[orderId]/
-    ├── payouts/
-    ├── disputas/
-    ├── usuarios/
-    ├── configuracion/
-    └── curaduria/
+└── (admin)/admin/          requiere un rol de equipo → RequireAuth + filtro por sección
+    ├── page.tsx            Inicio (resumen)
+    ├── operacion/[orderId]/              OPS_AGENT
+    ├── dinero/                           ADMIN
+    ├── payouts/                          ADMIN
+    ├── disputas/                         SOPORTE_DISPUTAS
+    ├── kyc/[caseId]/                     RIESGO_LEGAL
+    ├── blocklist/                        RIESGO_LEGAL
+    ├── usuarios/[id]/                    RIESGO_LEGAL
+    ├── viajeros/[travelerProfileId]/     RIESGO_LEGAL (sin entrada en la barra lateral)
+    ├── configuracion/                    ADMIN
+    ├── curaduria/                        ADMIN
+    └── equipo/                           ADMIN
 ```
 
 ## Layout raíz
@@ -69,7 +75,7 @@ render. Es el patrón correcto en App Router.
 |-------|----------------|-------|
 | `RequireAuth` | Skeleton mientras `status === "loading"`; redirige a `/login?next=<ruta>` si es anónimo | `(app)/layout.tsx`, `(admin)/admin/layout.tsx` |
 | `RequireRole` | Si falta `BUYER`/`TRAVELER`, muestra una pantalla que **ofrece activar el perfil** en el momento | Espacios de comprar y viajar |
-| Comprobación de `ADMIN` | Pantalla de "acceso restringido" con enlace de vuelta | `(admin)/admin/layout.tsx` |
+| Rol de equipo (`ADMIN`, `OPS_AGENT`, `SOPORTE_DISPUTAS`, `RIESGO_LEGAL`) | Sin rol de equipo: "Acceso restringido" con enlace de vuelta. Con rol pero sin el de la sección: "Acceso restringido" con las secciones disponibles. `ADMIN` accede a todo | `(admin)/admin/layout.tsx` (`NAV` + `HIDDEN_SECTIONS`) |
 
 `RequireAuth` preserva el destino en `?next=`, lo cual es correcto — pero conviene
 verificar que el formulario de login lo consuma de verdad al redirigir después de
@@ -88,8 +94,8 @@ app.
 
 | Shell | Qué trae |
 |-------|----------|
-| `AppShell` | Cabecera de 64px, wordmark, switch de espacios (Comprar / Viajar), enlace a administración si el usuario es `ADMIN`, campana con contador de no leídas, menú de usuario |
-| `AdminShell` | Barra lateral de 240px con 7 secciones, wordmark de operación, logout |
+| `AppShell` | Cabecera de 64px, wordmark, switch de espacios (Comprar / Viajar), enlace a administración para roles de equipo, campana con contador de no leídas, menú de usuario |
+| `AdminShell` | Barra lateral de 240px con 11 secciones filtradas por rol, wordmark de operación, logout |
 | Marketing | `MarketingNav` + `MarketingFooter` en la landing |
 
 `SupportButton` es un botón flotante de WhatsApp que solo se renderiza si
@@ -103,16 +109,21 @@ app.
 | `/comprar/[orderId]/pago-sandbox` | Checkout simulado |
 | `/viajar/[tripId]/encargos` | Descubrimiento y reclamo del viaje |
 | `/admin/operacion/[orderId]` | Expediente administrativo |
+| `/admin/kyc/[caseId]` | Expediente KYC |
+| `/admin/usuarios/[id]` | Ficha de usuario |
+| `/admin/viajeros/[travelerProfileId]` | Perfil de riesgo y límite del viajero |
 
 ## Server vs Client Components
 
 La única página realmente de servidor es la **landing**. Todo lo demás es cliente,
 porque depende del access token que vive en memoria del navegador.
 
-**Problema en la landing:** hace `fetch` a `NEXT_PUBLIC_API_URL` desde el
-servidor. Esa variable es una URL de navegador; en un contenedor `localhost` no
-es la API. El `catch` devuelve `[]`, así que la sección de corredores aparece
-**vacía sin ningún error visible** (→ R-40).
+**Landing y R-40 (resuelto 2026-12-10):** la landing consulta `/corridors` con
+`API_URL`, una variable **solo de servidor** (la URL de la API vista desde el
+proceso de Next, p. ej. el nombre del servicio en Docker). `NEXT_PUBLIC_API_URL`
+queda como respaldo. Comprueba `res.ok`, registra el fallo con `console.error` en
+el servidor y, sin datos, muestra el bloque "Nuevas rutas" en lugar de romper.
+El copy de la landing se alineó con el modelo vigente (R-27).
 
 ## Metadatos y SEO
 
@@ -126,8 +137,8 @@ No hay `sitemap.ts`, ni `robots.ts`, ni Open Graph, ni datos estructurados.
 
 | Id | Qué |
 |----|-----|
-| R-40 | La landing llama a la API con una URL de cliente desde el servidor |
-| R-27 | El copy de la landing describe un modelo que ya no existe |
+| R-40 | Resuelto el 2026-12-10 (`API_URL`) |
+| R-27 | Resuelto el 2026-12-10: copy de la landing alineado con el modelo vigente |
 
 **Además:**
 
@@ -142,8 +153,9 @@ No hay `sitemap.ts`, ni `robots.ts`, ni Open Graph, ni datos estructurados.
 
 - [ ] `error.tsx` y `not-found.tsx` por grupo de rutas
 - [ ] Metadatos por página en las públicas; Open Graph
-- [ ] Ruta de verificación de identidad del viajero (→ FE-E3)
-- [ ] Rutas de administración que faltan: KYC, blocklist, riesgo de viajero
+- [x] Ruta de verificación de identidad del viajero (`/verificacion`)
+- [x] Rutas de administración de KYC, blocklist, usuarios, riesgo de viajero y equipo
+- [x] *2026-12-10* `/admin/viajeros/*` gateada con `RIESGO_LEGAL`, el rol que exige el backend
 - [ ] `images.remotePatterns` y cabeceras de seguridad en `next.config.ts`
 - [ ] Confirmar que el login consume `?next=` al redirigir
-- [ ] URL interna de API para las llamadas de servidor (→ R-40)
+- [x] *2026-12-10* URL interna de API para las llamadas de servidor (→ R-40)

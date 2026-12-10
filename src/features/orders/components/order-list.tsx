@@ -28,6 +28,7 @@ const STATUS_FILTERS = [
   { value: "DELIVERED", label: "Entregados" },
   { value: "COMPLETED", label: "Completados" },
   { value: "CANCELLED", label: "Cancelados" },
+  { value: "EXPIRED", label: "Expirados" },
 ];
 
 export function OrderList() {

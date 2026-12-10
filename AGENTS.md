@@ -33,22 +33,23 @@ Next.js 16 (App Router) · React 19 · TypeScript 5 · Tailwind CSS 4 ·
 shadcn/ui sobre Radix · TanStack Query 5 · axios · react-hook-form · Zod 4 ·
 sonner · next-themes · date-fns.
 
-**No hay infraestructura de pruebas**: ni Jest, ni Vitest, ni Playwright, ni
-Testing Library. Ningún script de test.
+Pruebas: **Vitest 3** (unitarias de funciones puras, entorno `node`). No hay
+Testing Library ni e2e.
 
 ## 3. Regla no negociable: cero lógica de negocio en el cliente
 
 **La máquina de estados vive en el backend.** La UI **refleja** estados y
-**dispara acciones** (`confirm-purchase`, `claim`, `cancel`), nunca edita estados.
+**dispara acciones** (`claim`, `cancel`, `confirm-delivery`), nunca edita estados.
 
 Corolario que hay que interiorizar: **un `409` del backend no es un bug.** Es que
 el estado cambió (la otra parte actuó) o la acción no aplicaba. La UI avisa,
 **invalida** y muestra el estado real. Nunca reintenta a ciegas.
 
 Los helpers de `components/status/order-status.ts` (`buyerActions.canCancel`,
-`canConfirmPurchase`, …) son un **espejo** de las invariantes del backend para
+`canConfirmDelivery`, …) son un **espejo** de las invariantes del backend para
 decidir qué botón mostrar. Son conveniencia de UX, **no la autoridad**: si
-divergen, manda el backend.
+divergen, manda el backend. `order-status.test.ts` fija sus casos; si cambias un
+helper, cambia la prueba en el mismo cambio.
 
 Antes de construir una pantalla que dependa de reglas de negocio (estados,
 límites, permisos), **confirma cuál es el modelo vigente** en
@@ -66,8 +67,9 @@ que reclama gana; el segundo recibe `409 ORDER_ALREADY_TAKEN`.
 aceptación, ni **capacidad numérica del viaje** (se eliminó del modelo de datos),
 ni calificación mutua comprador ↔ viajero.
 
-⚠️ **El copy de la landing (`src/app/page.tsx`) sigue prometiendo todo eso.** Está
-desactualizado (→ R-27). No lo tomes como especificación.
+El copy de la landing, del onboarding y de los toasts se alineó con este modelo el
+2026-12-10 (→ R-27). Aun así, ningún texto de la UI es especificación: la
+autoridad es `docs/plataforma/00-plataforma.md`.
 
 ### 4.2 El flujo de cumplimiento por defecto es el modelo hub (Flujo C)
 
@@ -81,23 +83,29 @@ El flujo se elige por **configuración global** y se congela en cada encargo al
 crearlo. **No por umbral de monto**: el `threshold` es un concepto de diseño no
 implementado.
 
-Importa para la UI porque **las acciones disponibles cambian según el flujo**. Hay
-un caso concreto ya detectado: `canConfirmPurchase` no comprueba el flujo, pero el
-backend exige Flujo A, así que el botón puede aparecer y fallar (→ R-29).
+Importa para la UI porque **las acciones disponibles cambian según el flujo**. El
+comprador nunca compra: `POST /orders/:id/confirm-purchase` se retiró de la API y
+de la UI (→ R-29, 2026-12-10). En Flujo A quien registra la compra es el viajero
+(`POST /assignments/:id/confirm-purchase`).
 
-### 4.3 Solo dos listados paginan de verdad
+### 4.3 Paginación: el backend pagina todo, la UI no
 
-`GET /orders` y `GET /trips` tienen cursor real. **Todos los demás** (encargos del
-viajero, notificaciones, y todo `/admin/*`) aceptan el parámetro `cursor` y lo
-**ignoran**: siempre devuelven la primera página (→ R-06). No construyas
-paginación sobre ellos hasta que el backend la implemente.
+Desde el 2026-12-10 **todos** los listados con `CursorPaginationDto` paginan con
+`meta.nextCursor` (keyset): `/orders`, `/trips`, `/assignments`,
+`/notifications` y todo `/admin/*` (→ R-06/R-45). `data` sigue siendo un array;
+`nextCursor` es `null` cuando no hay más; un cursor corrupto devuelve
+`400 INVALID_CURSOR`.
+
+En la UI solo `/orders` y `/trips` cargan más páginas (`useInfiniteQuery`). El
+resto muestra la primera página: es **deuda de UI**, no de API.
 
 ### 4.4 Nada de secretos en `NEXT_PUBLIC_*`
 
 Todo lo que empieza por `NEXT_PUBLIC_` **se compila dentro del bundle** y es
-visible para cualquier usuario. Ya pasó: `NEXT_PUBLIC_SANDBOX_SECRET` expone el
-secreto del webhook de pagos y permite marcar cualquier pago como pagado
-(→ R-01, el único P0 del sistema).
+visible para cualquier usuario. Ya pasó: `NEXT_PUBLIC_SANDBOX_SECRET` exponía el
+secreto del webhook de pagos (→ R-01). Se eliminó el 2026-12-10; la confirmación
+sandbox es un endpoint autenticado. La URL de la API vista desde el servidor va
+en `API_URL`, sin prefijo.
 
 ## 5. Antes de empezar: lee el estado real
 
@@ -105,7 +113,7 @@ secreto del webhook de pagos y permite marcar cualquier pago como pagado
 |-----------|----------|
 | [`docs/plataforma/00-plataforma.md`](https://github.com/bydavid1/amlsoidc/blob/main/docs/plataforma/00-plataforma.md) | Negocio, actores, glosario |
 | [`docs/plataforma/01-integracion.md`](https://github.com/bydavid1/amlsoidc/blob/main/docs/plataforma/01-integracion.md) | **Contrato con la API**: envelope, errores, endpoints |
-| [`docs/plataforma/02-riesgos.md`](https://github.com/bydavid1/amlsoidc/blob/main/docs/plataforma/02-riesgos.md) | 47 hallazgos abiertos con id estable |
+| [`docs/plataforma/02-riesgos.md`](https://github.com/bydavid1/amlsoidc/blob/main/docs/plataforma/02-riesgos.md) | Registro de hallazgos con id estable (`R-nn`) |
 | [`docs/proyecto/01-estado-actual.md`](docs/proyecto/01-estado-actual.md) | Qué pantallas existen y qué falta |
 | [`docs/modulos/<modulo>.md`](docs/modulos/) | Ficha del módulo que vas a tocar |
 | [`docs/proyecto/06-design-system.md`](docs/proyecto/06-design-system.md) | Tokens y reglas de estilo |
@@ -136,10 +144,8 @@ src/
 ```
 
 Features: `auth`, `profiles`, `orders`, `trips`, `assignments`, `payments`,
-`catalog`, `geography`, `notifications`, `incidents`, `ratings`, `admin`.
-
-**Sin feature:** el módulo `kyc` del backend. Es el hueco funcional más grande de
-la app (→ FE-E3).
+`catalog`, `geography`, `notifications`, `incidents`, `ratings`, `kyc`,
+`uploads`, `admin`.
 
 Regla de ubicación:
 
@@ -158,14 +164,14 @@ npm run dev        # desarrollo
 npm run build      # build de producción
 npm run start      # servir el build
 npm run lint       # eslint
-npx tsc --noEmit   # comprobación de tipos (NO hay script propio)
+npm run typecheck  # tsc --noEmit
+npm test           # Vitest, una pasada
+npm run test:watch # Vitest en modo observación
 ```
-
-**No hay ningún script de test.**
 
 > `npm run build` **falla sin salida a internet**, porque `layout.tsx` carga Inter
 > y JetBrains Mono desde Google Fonts. Para verificar cambios usa
-> `npx tsc --noEmit` y `npm run lint`.
+> `npx tsc --noEmit`, `npm run lint` y `npm test` (lo mismo que ejecuta la CI).
 
 ## 8. Convenciones
 
@@ -229,17 +235,20 @@ reutilizar componentes de administración en pantallas de usuario.
 
 ## 11. Testing
 
-Hoy no hay ninguna prueba (→ R-38). Es la razón por la que R-02 —el registro
-completamente caído— pasó desapercibido.
+Vitest 3 (`vitest.config.mts`, entorno `node`, `src/**/*.test.ts`). Hoy hay
+pruebas unitarias de `order-status.ts`, del esquema de registro y de
+`describeNotification` (→ R-38 mitigado). La lógica que se quiera probar va en
+módulos sin React (p. ej. `features/kyc/document-types.ts`,
+`features/notifications/describe.ts`).
 
-Si añades cobertura, prioriza por riesgo:
+Lo que falta, por riesgo:
 
 1. e2e de registro y login
 2. e2e de crear encargo y verlo en la lista
 3. e2e de publicar viaje → ver disponibles → reclamar
-4. unit de `order-status.ts` (`happyPathIndex`, `buyerActions`) — son un espejo de
-   reglas ajenas y se desincronizan en silencio
-5. unit del cliente HTTP (refresh *single-flight*, reintento único)
+4. unit del cliente HTTP (refresh *single-flight*, lock entre pestañas,
+   reintento único): requiere simular `localStorage`, `BroadcastChannel` y
+   `navigator.locks`
 
 Los componentes con lógica condicional por rol o por flujo necesitan al menos una
 prueba de cada rama.
@@ -247,7 +256,7 @@ prueba de cada rama.
 ## 12. Antes de decir "listo"
 
 ```bash
-npx tsc --noEmit && npm run lint
+npx tsc --noEmit && npm run lint && npm test
 ```
 
 - [ ] ¿Los cuatro estados de pantalla están cubiertos?
@@ -264,6 +273,9 @@ npx tsc --noEmit && npm run lint
 ## 13. Qué NO hacer
 
 - No poner secretos en `NEXT_PUBLIC_*` (ya pasó, → R-01).
+- No rotar el refresh fuera de `refreshOnce()`: con rotación condicional (R-21)
+  un token reenviado cierra la sesión.
+- No usar `NEXT_PUBLIC_API_URL` desde el servidor: usa `API_URL` (→ R-40).
 - No llamar a la API sin pasar por `lib/api/client`.
 - No tratar un `409` como bug: es el estado que cambió.
 - No mostrar al comprador el desglose del servicio, ni al viajero la comisión.

@@ -27,10 +27,11 @@ deuda y riesgos · pendientes.
 | `geography` | `geography` | [geography.md](geography.md) |
 | `notifications` | `notifications` | [notifications.md](notifications.md) |
 | `incidents` + `ratings` | `incidents` + `reputation` | [incidents-ratings.md](incidents-ratings.md) |
+| `kyc` + `uploads` | `kyc` + `uploads` | [kyc.md](kyc.md) |
 | `admin` | `admin` (+ los módulos que compone) | [admin.md](admin.md) |
 
-**Sin feature en el frontend:** el módulo `kyc` del backend. Es el hueco
-funcional más grande de la aplicación (→ R-17, FE-E3).
+Todos los módulos del backend con API tienen feature en el frontend
+(actualizado 2026-12-10).
 
 ---
 
@@ -57,8 +58,10 @@ funcional más grande de la aplicación (→ R-17, FE-E3).
 
 1. **Ningún componente llama a la API directamente.** Toda llamada va en
    `features/<modulo>/api.ts` y se consume por un hook.
-2. **Ningún `fetch` ni `axios` fuera de `lib/api/client`.** La única excepción
-   actual es la página de checkout sandbox, y es parte de R-01.
+2. **Ningún `fetch` ni `axios` fuera de `lib/api/client`.** La única excepción es
+   la consulta de corredores de la landing, que es un Server Component con ISR y
+   usa `API_URL` (R-40). La página de checkout sandbox ya no es excepción (R-01,
+   2026-12-10).
 3. `components/ui/` no conoce el dominio. Si un componente sabe qué es un
    "encargo", va en `features/` o en `components/status/`.
 4. `components/status/` es el **único** sitio donde un estado del backend se
@@ -66,7 +69,8 @@ funcional más grande de la aplicación (→ R-17, FE-E3).
 5. Una feature puede importar de otra por su API pública (`features/x/api.ts`),
    nunca sus componentes internos. Ejemplos legítimos que ya existen:
    `orders` usa `catalog` y `geography`; `notifications` usa
-   `components/status` para etiquetar estados.
+   `components/status` para etiquetar estados; `auth` y `kyc` usan
+   `geography/components/country-select` y `kyc/document-types`.
 
 ---
 
@@ -74,16 +78,28 @@ funcional más grande de la aplicación (→ R-17, FE-E3).
 
 | Módulo del backend | Feature | Cobertura |
 |--------------------|---------|-----------|
-| `identity`, `auth` | `auth` | ⚠️ registro roto (R-02) |
+| `identity`, `auth` | `auth` | ✅ registro con documento de identidad (R-02 resuelto) |
 | `geography` | `geography` | ✅ |
 | `orders` | `orders` | ✅ |
 | `trips` | `trips` | ✅ |
 | `matching` | `assignments` | ✅ |
-| `payments` | `payments` | ⚠️ secreto en el bundle (R-01) |
+| `payments` | `payments` | ✅ confirmación sandbox autenticada (R-01 resuelto) |
 | `catalog` | `catalog` | ✅ lectura; alta y baja vía `admin` |
-| `notifications` | `notifications` | ⚠️ sin paginación |
+| `notifications` | `notifications` | ⚠️ solo primera página; la API pagina (R-06) |
 | `reputation` | `ratings` | ✅ |
 | `incidents` | `incidents` | ✅ versión mínima |
-| `admin` | `admin` | 🚧 12 de 20 endpoints |
-| **`kyc`** | — | ❌ **cero cobertura** |
+| `kyc`, `uploads` | `kyc`, `uploads` | ✅ envío, reenvío y estado del expediente |
+| `admin` | `admin` | ✅ 34 endpoints; ⚠️ solo primera página; la API pagina (R-06) |
 | `audit` | — | (no expone API) |
+
+## Pruebas
+
+Vitest (`npm test`), entorno `node`, ficheros `src/**/*.test.ts`:
+
+| Fichero | Qué cubre |
+|---------|-----------|
+| `components/status/order-status.test.ts` | `happyPathIndex`, `buyerActions`, `statusLabel` |
+| `features/auth/schemas.test.ts` | `registerFormSchema`, `loginFormSchema` (límite R-47), `toRegisterInput` |
+| `features/notifications/describe.test.ts` | `describeNotification` |
+
+No hay pruebas de componentes ni e2e.
