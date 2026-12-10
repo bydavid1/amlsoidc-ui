@@ -1,15 +1,33 @@
 "use client";
 
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
-import { ArrowLeft, FileText } from "lucide-react";
+import {
+  CircleCheck,
+  CircleX,
+  FileText,
+  Gauge,
+  Gavel,
+  History,
+  IdCard,
+  Images,
+  Info,
+  RotateCcw,
+  ScanFace,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
+import { DetailItem, DetailList } from "@/components/data/detail-list";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { IconTile, type IconTileTone } from "@/components/feedback/icon-tile";
+import { SearchIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -17,7 +35,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Separator } from "@/components/ui/separator";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useDecideKycCase, useKycArtifactViewUrl, useKycCase } from "@/features/admin/api";
@@ -26,24 +44,34 @@ import {
   documentTypeLabel,
   formatBytes,
   kycDecisionLabel,
-  kycStatusLabel,
-  kycStatusToneClass,
 } from "@/features/admin/kyc-format";
-import { cn } from "@/lib/utils";
+import { ApiError } from "@/lib/api/types";
+import { formatDateTime, personLabel } from "./admin-format";
+import { KycStatusBadge, SectionCard } from "./admin-ui";
 
 /** Estados que admiten decisión. APPROVED y REJECTED son finales: la API responde 409 (R-18). */
 const ACTIVE_STATUSES = ["SUBMITTED", "IN_REVIEW", "RETRY_REQUESTED"];
+
+const BACK = { href: "/admin/kyc", label: "Verificación KYC" };
+
+const DECISION_ICONS: Record<string, { icon: LucideIcon; tone: IconTileTone }> = {
+  APPROVE: { icon: CircleCheck, tone: "success" },
+  REJECT: { icon: CircleX, tone: "danger" },
+  REQUEST_RETRY: { icon: RotateCcw, tone: "warning" },
+};
 
 function DecisionDialog({
   caseId,
   decision,
   label,
+  confirmLabel,
   triggerVariant,
 }: {
   caseId: string;
   decision: "APPROVE" | "REJECT" | "REQUEST_RETRY";
   label: string;
-  triggerVariant: "default" | "destructive" | "secondary";
+  confirmLabel: string;
+  triggerVariant: "default" | "destructive" | "outline";
 }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -51,6 +79,7 @@ function DecisionDialog({
 
   const trimmed = reason.trim();
   const disabled = decide.isPending || trimmed.length < 5 || trimmed.length > 500;
+  const fieldId = `kyc-reason-${decision}`;
 
   return (
     <Dialog
@@ -61,31 +90,33 @@ function DecisionDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button variant={triggerVariant} className="h-11 rounded-full px-5 font-semibold">
-          {label}
-        </Button>
+        <Button variant={triggerVariant}>{label}</Button>
       </DialogTrigger>
-      <DialogContent className="rounded-[24px] sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="title-lg text-ink">{label}</DialogTitle>
-          <DialogDescription className="body-md text-body-text">
-            El motivo es obligatorio (5 a 500 caracteres) y queda registrado en el expediente.
-          </DialogDescription>
+          <DialogTitle>{confirmLabel}</DialogTitle>
+          <DialogDescription>El motivo queda registrado en el expediente.</DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
+          <Label htmlFor={fieldId}>Motivo</Label>
           <Textarea
+            id={fieldId}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Motivo de la decisión…"
-            className="min-h-28 rounded-2xl"
             maxLength={500}
+            aria-describedby={`${fieldId}-hint`}
           />
-          <p className="caption text-muted-foreground">{trimmed.length}/500</p>
+          <p id={`${fieldId}-hint`} className="caption flex justify-between gap-3 text-body-text">
+            <span>Entre 5 y 500 caracteres.</span>
+            <span className="number-display text-xs">{trimmed.length}/500</span>
+          </p>
         </div>
         <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Cancelar</Button>
+          </DialogClose>
           <Button
-            variant={triggerVariant}
-            className="h-11 rounded-full px-5 font-semibold"
+            variant={triggerVariant === "outline" ? "default" : triggerVariant}
             disabled={disabled}
             onClick={() =>
               decide.mutate(
@@ -94,7 +125,7 @@ function DecisionDialog({
               )
             }
           >
-            {decide.isPending ? "Guardando…" : `Confirmar: ${label.toLowerCase()}`}
+            {decide.isPending ? "Guardando…" : confirmLabel}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -117,40 +148,58 @@ function ArtifactCard({
 }) {
   const [show, setShow] = useState(false);
   const viewUrl = useKycArtifactViewUrl(caseId, artifact.id, show);
+  const label = artifactTypeLabel(artifact.type);
 
   return (
-    <div className="space-y-2 rounded-2xl border border-hairline bg-surface-soft p-4">
-      <div className="flex items-center gap-2">
-        <FileText className="size-4 text-primary" />
-        <p className="body-sm font-semibold text-ink">{artifactTypeLabel(artifact.type)}</p>
+    <div className="flex flex-col gap-4 rounded-[16px] border border-hairline p-4">
+      <div className="flex items-center gap-3">
+        <IconTile icon={artifact.type === "SELFIE" ? ScanFace : FileText} size="sm" tone="neutral" />
+        <div className="min-w-0">
+          <p className="title-sm text-ink">{label}</p>
+          <p className="caption text-body-text">
+            {artifact.mimeType} · {formatBytes(artifact.sizeBytes)}
+          </p>
+        </div>
       </div>
-      <p className="caption text-body-text">{artifact.mimeType}</p>
-      <p className="caption text-body-text">{formatBytes(artifact.sizeBytes)}</p>
 
       {show ? (
         viewUrl.isLoading ? (
-          <Skeleton className="h-40 w-full rounded-xl" />
+          <Skeleton className="h-56 w-full rounded-[12px]" />
         ) : viewUrl.isError || !viewUrl.data ? (
-          <p className="body-sm text-semantic-down">No pudimos cargar la imagen.</p>
+          <div className="flex h-56 flex-col items-center justify-center gap-3 rounded-[12px] bg-surface-soft px-4 text-center">
+            <p className="body-sm text-body-text">No se pudo cargar la imagen.</p>
+            <Button size="sm" variant="outline" onClick={() => void viewUrl.refetch()}>
+              Reintentar
+            </Button>
+          </div>
         ) : (
-          // eslint-disable-next-line @next/next/no-img-element -- link firmado de corta vida, no sirve como asset de next/image
-          <img
-            src={viewUrl.data.url}
-            alt={artifactTypeLabel(artifact.type)}
-            className="max-h-64 w-full rounded-xl border border-hairline object-contain"
-          />
+          <div className="h-56 overflow-hidden rounded-[12px] border border-hairline bg-surface-soft">
+            {/* eslint-disable-next-line @next/next/no-img-element -- link firmado de corta vida, no sirve como asset de next/image */}
+            <img src={viewUrl.data.url} alt={label} className="h-full w-full object-contain" />
+          </div>
         )
       ) : (
-        <Button
-          size="sm"
-          variant="secondary"
-          className="rounded-full"
-          onClick={() => setShow(true)}
-        >
-          Ver imagen
+        <Button size="sm" variant="secondary" className="self-start" onClick={() => setShow(true)}>
+          <Images aria-hidden /> Ver imagen
         </Button>
       )}
     </div>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <PageContainer size="medium">
+      <div aria-busy aria-label="Cargando" className="space-y-8">
+        <div className="space-y-3">
+          <Skeleton className="h-5 w-32" />
+          <Skeleton className="h-9 w-2/3 max-w-sm" />
+          <Skeleton className="h-5 w-56" />
+        </div>
+        <Skeleton className="h-32 w-full rounded-[24px]" />
+        <Skeleton className="h-64 w-full rounded-[24px]" />
+      </div>
+    </PageContainer>
   );
 }
 
@@ -159,23 +208,29 @@ export function KycCaseDetail({ caseId }: { caseId: string }) {
   const kycCase = query.data;
 
   if (query.isLoading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-64 rounded-full" />
-        <Skeleton className="h-32 w-full rounded-[24px]" />
-        <Skeleton className="h-80 w-full rounded-[24px]" />
-      </div>
-    );
+    return <DetailSkeleton />;
   }
 
   if (query.isError || !kycCase) {
+    const notFound = query.error instanceof ApiError && query.error.status === 404;
     return (
-      <div className="space-y-4 py-12 text-center">
-        <p className="body-md text-semantic-down">No encontramos este expediente.</p>
-        <Button asChild variant="secondary" className="rounded-full">
-          <Link href="/admin/kyc">Volver a la cola</Link>
-        </Button>
-      </div>
+      <PageContainer size="medium">
+        <PageHeader back={BACK} title="Expediente KYC" />
+        {notFound || !query.isError ? (
+          <EmptyState
+            illustration={<SearchIllustration />}
+            title="Expediente no encontrado"
+            description="El expediente no existe o fue eliminado."
+            action={
+              <Button asChild variant="outline">
+                <Link href={BACK.href}>Ver cola de KYC</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <ErrorState title="No se pudo cargar el expediente" onRetry={() => void query.refetch()} />
+        )}
+      </PageContainer>
     );
   }
 
@@ -183,155 +238,109 @@ export function KycCaseDetail({ caseId }: { caseId: string }) {
   const traveler = kycCase.travelerProfile.user;
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-4">
-        <Link
-          href="/admin/kyc"
-          className="inline-flex items-center gap-1 body-sm font-medium text-body-text hover:text-ink"
-        >
-          <ArrowLeft className="size-4" /> Cola de revisión KYC
-        </Link>
+    <PageContainer size="medium">
+      <PageHeader
+        back={BACK}
+        title={personLabel(traveler.firstName, traveler.email)}
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <KycStatusBadge status={kycCase.status} />
+            <span className="break-all">{traveler.email}</span>
+          </span>
+        }
+        actions={
+          <Button asChild variant="outline">
+            <Link href={`/admin/viajeros/${kycCase.travelerProfileId}`}>
+              <Gauge aria-hidden /> Perfil de riesgo
+            </Link>
+          </Button>
+        }
+      />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="display-sm text-ink">
-            {traveler.firstName ?? traveler.email}
-          </h1>
-          <Badge
-            className={cn(
-              "rounded-full bg-surface-strong caption-strong uppercase tracking-wide",
-              kycStatusToneClass(kycCase.status),
-            )}
-          >
-            {kycStatusLabel(kycCase.status)}
-          </Badge>
-        </div>
-
-        <p className="body-sm text-body-text">
-          {traveler.email} ·{" "}
-          <Link
-            href={`/admin/viajeros/${kycCase.travelerProfileId}`}
-            className="font-medium text-primary"
-          >
-            Ver perfil de riesgo del viajero
-          </Link>
-        </p>
-      </div>
-
-      {canDecide && (
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="space-y-4 p-8">
-            <h2 className="title-md text-ink">Decisión</h2>
-            <Separator className="bg-hairline-soft" />
-            <div className="flex flex-wrap items-center gap-3">
-              <DecisionDialog
-                caseId={kycCase.id}
-                decision="APPROVE"
-                label="Aprobar"
-                triggerVariant="default"
-              />
-              <DecisionDialog
-                caseId={kycCase.id}
-                decision="REJECT"
-                label="Rechazar"
-                triggerVariant="destructive"
-              />
-              <DecisionDialog
-                caseId={kycCase.id}
-                decision="REQUEST_RETRY"
-                label="Pedir reintento"
-                triggerVariant="secondary"
-              />
-            </div>
-          </CardContent>
-        </Card>
+      {canDecide ? (
+        <SectionCard title="Decisión" icon={Gavel}>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <DecisionDialog
+              caseId={kycCase.id}
+              decision="APPROVE"
+              label="Aprobar"
+              confirmLabel="Aprobar expediente"
+              triggerVariant="default"
+            />
+            <DecisionDialog
+              caseId={kycCase.id}
+              decision="REQUEST_RETRY"
+              label="Solicitar reintento"
+              confirmLabel="Solicitar reintento"
+              triggerVariant="outline"
+            />
+            <DecisionDialog
+              caseId={kycCase.id}
+              decision="REJECT"
+              label="Rechazar"
+              confirmLabel="Rechazar expediente"
+              triggerVariant="destructive"
+            />
+          </div>
+        </SectionCard>
+      ) : (
+        <Alert variant="neutral">
+          <Info />
+          <AlertDescription>Expediente con decisión final. No admite nuevas decisiones.</AlertDescription>
+        </Alert>
       )}
 
-      {!canDecide && (
-        <p className="body-sm text-body-text">
-          Expediente con decisión final. No admite nuevas decisiones.
-        </p>
-      )}
+      <SectionCard title="Archivos del expediente" icon={Images}>
+        {kycCase.artifacts.length === 0 ? (
+          <p className="body-sm text-body-text">Sin archivos adjuntos.</p>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {kycCase.artifacts.map((artifact) => (
+              <ArtifactCard key={artifact.id} caseId={kycCase.id} artifact={artifact} />
+            ))}
+          </div>
+        )}
+      </SectionCard>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="space-y-4 p-8">
-            <h2 className="title-md text-ink">Documento</h2>
-            <Separator className="bg-hairline-soft" />
-            <dl className="space-y-3">
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">País</dt>
-                <dd className="body-sm font-semibold text-ink">{kycCase.documentCountryIso2}</dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Tipo</dt>
-                <dd className="body-sm font-semibold text-ink">
-                  {documentTypeLabel(kycCase.documentType)}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Huella del documento</dt>
-                <dd className="number-display !text-[12px] max-w-[220px] truncate text-ink">
-                  {kycCase.documentFingerprint}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Enviado</dt>
-                <dd className="body-sm font-semibold text-ink">
-                  {format(new Date(kycCase.submittedAt), "d MMM yyyy, h:mm a", { locale: es })}
-                </dd>
-              </div>
-              {kycCase.reviewedAt && (
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="body-sm text-body-text">Última revisión</dt>
-                  <dd className="body-sm font-semibold text-ink">
-                    {format(new Date(kycCase.reviewedAt), "d MMM yyyy, h:mm a", { locale: es })}
-                  </dd>
-                </div>
-              )}
-            </dl>
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="space-y-4 p-8">
-            <h2 className="title-md text-ink">Historial de decisiones</h2>
-            <Separator className="bg-hairline-soft" />
-            {kycCase.manualDecisions.length === 0 ? (
-              <p className="body-sm text-body-text">Sin decisiones registradas todavía.</p>
-            ) : (
-              <ul className="space-y-4">
-                {kycCase.manualDecisions.map((decision) => (
-                  <li key={decision.id} className="space-y-1">
-                    <p className="body-sm font-medium text-ink">
-                      {kycDecisionLabel(decision.decision)}
-                    </p>
-                    <p className="body-sm text-body-text">“{decision.reason}”</p>
-                    <p className="caption text-muted-foreground">
-                      {format(new Date(decision.decidedAt), "d MMM yyyy, h:mm a", { locale: es })}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+        <SectionCard title="Documento" icon={IdCard}>
+          <DetailList>
+            <DetailItem label="País">{kycCase.documentCountryIso2}</DetailItem>
+            <DetailItem label="Tipo de documento">{documentTypeLabel(kycCase.documentType)}</DetailItem>
+            <DetailItem label="Huella del documento">
+              <span className="number-display block truncate text-xs" title={kycCase.documentFingerprint}>
+                {kycCase.documentFingerprint}
+              </span>
+            </DetailItem>
+            <DetailItem label="Fecha de envío">{formatDateTime(kycCase.submittedAt)}</DetailItem>
+            {kycCase.reviewedAt && (
+              <DetailItem label="Última revisión">{formatDateTime(kycCase.reviewedAt)}</DetailItem>
             )}
-          </CardContent>
-        </Card>
-      </div>
+          </DetailList>
+        </SectionCard>
 
-      <Card className="rounded-[24px] border-hairline shadow-none">
-        <CardContent className="space-y-4 p-8">
-          <h2 className="title-md text-ink">Documento y selfie</h2>
-          <Separator className="bg-hairline-soft" />
-          {kycCase.artifacts.length === 0 ? (
-            <p className="body-sm text-body-text">Sin archivos adjuntos.</p>
+        <SectionCard title="Historial de decisiones" icon={History}>
+          {kycCase.manualDecisions.length === 0 ? (
+            <p className="body-sm text-body-text">Sin decisiones registradas.</p>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {kycCase.artifacts.map((artifact) => (
-                <ArtifactCard key={artifact.id} caseId={kycCase.id} artifact={artifact} />
-              ))}
-            </div>
+            <ul className="divide-y divide-hairline-soft">
+              {kycCase.manualDecisions.map((decision) => {
+                const meta = DECISION_ICONS[decision.decision] ?? { icon: Gavel, tone: "neutral" as const };
+                return (
+                  <li key={decision.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
+                    <IconTile icon={meta.icon} size="sm" tone={meta.tone} />
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="title-sm text-ink">{kycDecisionLabel(decision.decision)}</p>
+                      <p className="body-sm break-words text-body-text">{decision.reason}</p>
+                      <p className="caption text-muted-foreground">{formatDateTime(decision.decidedAt)}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </CardContent>
-      </Card>
-    </div>
+        </SectionCard>
+      </div>
+    </PageContainer>
   );
 }

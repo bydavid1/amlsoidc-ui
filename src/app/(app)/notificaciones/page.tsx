@@ -1,102 +1,189 @@
 "use client";
 
-import { formatDistanceToNow } from "date-fns";
+import { differenceInDays, format, formatDistanceToNowStrict } from "date-fns";
 import { es } from "date-fns/locale";
-import { AlertCircle, BellOff } from "lucide-react";
+import {
+  Bell,
+  ChevronRight,
+  CircleCheck,
+  CircleX,
+  Clock,
+  PackageCheck,
+  Plane,
+  RefreshCw,
+  ShoppingCart,
+  TriangleAlert,
+  Truck,
+  UserCheck,
+  Warehouse,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ListCard } from "@/components/data/list-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { IconTile } from "@/components/feedback/icon-tile";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { BellIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/features/auth/auth-provider";
 import {
   describeNotification,
   useMarkNotificationRead,
   useNotifications,
+  type AppNotification,
 } from "@/features/notifications/api";
+import { notificationOrderState } from "@/features/notifications/describe";
 import { cn } from "@/lib/utils";
+
+/** Límite de la consulta (`notificationsApi.list`): la bandeja muestra solo la primera página. */
+const PAGE_LIMIT = 50;
+
+/** Icono por estado destino de `ORDER_STATUS_CHANGED`. */
+const STATE_ICONS: Record<string, LucideIcon> = {
+  ASSIGNED: UserCheck,
+  SOURCING: ShoppingCart,
+  AWAITING_PURCHASE: ShoppingCart,
+  PURCHASED: ShoppingCart,
+  TRACKING_REGISTERED: Truck,
+  RECEIVED_BY_TRAVELER: PackageCheck,
+  IN_TRANSIT: Plane,
+  HUB_RECEIVED_BY_BRINGO: Warehouse,
+  READY_FOR_DELIVERY: Warehouse,
+  DISPATCHED_TO_BUYER: Truck,
+  DELIVERED: CircleCheck,
+  COMPLETED: CircleCheck,
+  DELIVERY_FAILED: TriangleAlert,
+  DISPUTED: TriangleAlert,
+  CANCELLED: CircleX,
+  EXPIRED: Clock,
+};
+
+function notificationIcon(n: AppNotification): LucideIcon {
+  switch (n.type) {
+    case "TRAVELER_ASSIGNED":
+      return UserCheck;
+    case "ORDER_STATUS_CHANGED":
+      return STATE_ICONS[notificationOrderState(n) ?? ""] ?? RefreshCw;
+    case "ASSIGNMENT_CANCELLED":
+      return CircleX;
+    default:
+      return Bell;
+  }
+}
+
+/** Relativa en la última semana («hace 2 horas»); fecha corta después («3 dic 2026»). */
+function formatWhen(iso: string): string {
+  const date = new Date(iso);
+  if (differenceInDays(new Date(), date) < 7) {
+    return formatDistanceToNowStrict(date, { addSuffix: true, locale: es });
+  }
+  return format(date, "d MMM yyyy", { locale: es });
+}
+
+function NotificationRow({ notification, onOpen }: { notification: AppNotification; onOpen: () => void }) {
+  const { text } = describeNotification(notification);
+  const unread = notification.readAt === null;
+  const created = new Date(notification.createdAt);
+
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className={cn(
+          "flex w-full items-center gap-4 px-4 py-4 text-left transition-colors sm:px-5",
+          "hover:bg-surface-soft focus-visible:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
+        )}
+      >
+        <IconTile icon={notificationIcon(notification)} tone={unread ? "primary" : "neutral"} />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className={cn("body-md", unread ? "font-semibold text-ink" : "text-body-text")}>
+            {unread && <span className="sr-only">No leída: </span>}
+            {text}
+          </p>
+          <time
+            dateTime={notification.createdAt}
+            title={format(created, "d 'de' MMMM yyyy, HH:mm", { locale: es })}
+            className="caption text-muted-foreground"
+          >
+            {formatWhen(notification.createdAt)}
+          </time>
+        </div>
+        {unread && <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-primary" />}
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-soft" />
+      </button>
+    </li>
+  );
+}
 
 export default function NotificationsPage() {
   const query = useNotifications();
   const markRead = useMarkNotificationRead();
   const router = useRouter();
+  const { hasRole } = useAuth();
+
+  const unreadCount = query.data?.filter((n) => n.readAt === null).length ?? 0;
+
+  const emptyAction = hasRole("BUYER") ? (
+    <Button asChild variant="outline">
+      <Link href="/comprar">Ver pedidos</Link>
+    </Button>
+  ) : hasRole("TRAVELER") ? (
+    <Button asChild variant="outline">
+      <Link href="/viajar">Ver viajes</Link>
+    </Button>
+  ) : undefined;
 
   return (
-    <div className="mx-auto max-w-[720px] space-y-6 px-6 py-12">
-      <h1 className="display-sm text-ink">Notificaciones</h1>
+    <PageContainer size="narrow">
+      <PageHeader
+        title="Notificaciones"
+        description={unreadCount > 0 ? `${unreadCount} sin leer` : undefined}
+      />
 
-      {query.isLoading && (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-16 w-full rounded-[12px]" />
-          ))}
-        </div>
-      )}
+      {query.isLoading && <ListSkeleton rows={4} />}
 
       {query.isError && (
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="flex flex-col items-center gap-3 p-12 text-center">
-            <span className="flex size-12 items-center justify-center rounded-full bg-surface-strong">
-              <AlertCircle className="size-6 text-muted-foreground" />
-            </span>
-            <p className="body-md text-body-text">No se pudieron cargar las notificaciones.</p>
-            <Button
-              variant="secondary"
-              className="rounded-full"
-              onClick={() => void query.refetch()}
-            >
-              Reintentar
-            </Button>
-          </CardContent>
-        </Card>
+        <ErrorState
+          title="No se pudieron cargar las notificaciones"
+          onRetry={() => void query.refetch()}
+        />
       )}
 
       {query.isSuccess && query.data.length === 0 && (
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="flex flex-col items-center gap-3 p-12 text-center">
-            <span className="flex size-12 items-center justify-center rounded-full bg-surface-strong">
-              <BellOff className="size-6 text-muted-foreground" />
-            </span>
-            <p className="body-md text-body-text">Sin notificaciones.</p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          illustration={<BellIllustration />}
+          title="Sin notificaciones"
+          description="Avisos de asignación y cambios de estado de pedidos."
+          action={emptyAction}
+        />
       )}
 
-      <div className="space-y-2">
-        {query.data?.map((n) => {
-          const { text, href } = describeNotification(n);
-          const unread = n.readAt === null;
-          return (
-            <button
-              key={n.id}
-              type="button"
-              onClick={() => {
-                if (unread) markRead.mutate(n.id);
-                router.push(href);
-              }}
-              className={cn(
-                "flex w-full items-start justify-between gap-4 rounded-[12px] border px-5 py-4 text-left transition-colors",
-                unread
-                  ? "border-primary/30 bg-primary/5 hover:bg-primary/10"
-                  : "border-hairline bg-background hover:bg-surface-soft",
-              )}
-            >
-              <div className="flex items-start gap-3">
-                <span
-                  className={cn(
-                    "mt-1.5 size-2 shrink-0 rounded-full",
-                    unread ? "bg-primary" : "bg-transparent",
-                  )}
-                />
-                <span className={cn("body-md", unread ? "font-semibold text-ink" : "text-body-text")}>
-                  {text}
-                </span>
-              </div>
-              <span className="caption shrink-0 text-muted-foreground">
-                {formatDistanceToNow(new Date(n.createdAt), { addSuffix: true, locale: es })}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+      {query.isSuccess && query.data.length > 0 && (
+        <div className="space-y-3">
+          <ListCard>
+            {query.data.map((n) => (
+              <NotificationRow
+                key={n.id}
+                notification={n}
+                onOpen={() => {
+                  if (n.readAt === null) markRead.mutate(n.id);
+                  router.push(describeNotification(n).href);
+                }}
+              />
+            ))}
+          </ListCard>
+          {query.data.length >= PAGE_LIMIT && (
+            <p className="caption text-center text-muted-foreground">
+              Últimas {PAGE_LIMIT} notificaciones.
+            </p>
+          )}
+        </div>
+      )}
+    </PageContainer>
   );
 }

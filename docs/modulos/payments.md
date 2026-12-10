@@ -15,8 +15,8 @@ Ficheros: `src/features/payments/**`,
 | Fichero | Qué es |
 |---------|--------|
 | `api.ts` | `paymentsApi.get` / `.checkout` / `.confirmSandbox`, `usePayment`, `useStartCheckout`, `useConfirmSandboxPayment`, `paymentSchema` |
-| `components/payment-card.tsx` | Tarjeta de pago dentro del detalle del encargo |
-| `app/(app)/comprar/[orderId]/pago-sandbox/page.tsx` | Checkout simulado (aprobar / rechazar) sobre `useConfirmSandboxPayment` |
+| `components/payment-card.tsx` | Bloque de pago dentro del resumen del detalle del encargo: «Pago pendiente» + «Pagar pedido», o «Pedido pagado». Con `FAILED` indica que el último intento fue rechazado |
+| `app/(app)/comprar/[orderId]/pago-sandbox/page.tsx` | Checkout simulado: importe destacado, «Aprobar pago» como acción principal y «Rechazar pago» secundaria, sobre `useConfirmSandboxPayment` |
 
 Esta feature declara sus hooks dentro de `api.ts` en lugar de un `hooks.ts`
 aparte. Es el patrón de las features pequeñas del proyecto; consistente con
@@ -92,17 +92,18 @@ responsabilidad del backend; ver R-01 en
   siempre. La UI no distingue "aún no pagaste" de "empezaste y no terminaste".
 - El polling de `usePayment` corre cada 30 s en el detalle del encargo, sumándose
   al del propio pedido: dos consultas cada 30 s por pantalla abierta.
-- El estado `FAILED` se valida en el esquema y **no tiene tratamiento en la UI**:
-  no hay mensaje de "el pago fue rechazado, inténtalo de nuevo".
-- `REFUND_DUE` y `REFUNDED` tampoco tienen mensaje: el comprador de un pedido
-  cancelado no ve el estado de su reembolso.
+- `FAILED` muestra desde el 2026-12-10 «El último intento de pago fue rechazado.
+  Vuelve a intentarlo.» junto a «Pagar pedido» (solo texto; la acción no cambia).
+- `REFUND_DUE` se muestra como «Pedido pagado» y `REFUNDED` no tiene mensaje: el
+  comprador de un pedido cancelado no ve el estado de su reembolso.
 - Sin pruebas.
 
 ## Pendientes
 
 - [x] *2026-12-10* Cerrar R-01 desde este lado
 - [ ] Indicador de entorno que impida servir la superficie de sandbox en producción
-- [ ] Mensajes para `FAILED`, `REFUND_DUE` y `REFUNDED`
+- [x] *2026-12-10* Mensaje para `FAILED`
+- [ ] Mensajes para `REFUND_DUE` y `REFUNDED`
 - [ ] Distinguir "no iniciado" de "iniciado y abandonado"
 - [ ] Unificar el polling del pago con el del pedido
 - [ ] Integrar la pasarela real cuando exista *(requiere API)*

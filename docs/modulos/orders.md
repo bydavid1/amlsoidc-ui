@@ -15,9 +15,11 @@ Ficheros: `src/features/orders/**`, `src/app/(app)/comprar/**`.
 | `hooks.ts` | `useMyOrders`, `useOrder`, y los hooks de acción |
 | `schemas.ts` | Esquemas de respuesta y del formulario de creación |
 | `product-resolver.ts` | Heurística local de resolución de producto por URL |
-| `components/create-order-form.tsx` | Formulario de creación |
-| `components/order-list.tsx` | Lista con filtro por estado (incluye `EXPIRED`) y paginación infinita |
-| `components/order-detail.tsx` | Detalle con stepper, timeline, pago y acciones |
+| `components/create-order-form.tsx` | Asistente de 3 pasos (Producto, Entrega, Resumen) con `FormSteps`, `FormSection` y `FormActions` |
+| `components/order-list.tsx` | `ListCard` con una fila por pedido (icono por tamaño, fecha, total, estado), filtro por estado (incluye `EXPIRED`), paginación infinita y estados vacío/error |
+| `components/order-detail.tsx` | Detalle a dos columnas en escritorio: total, pago, acciones, estado (stepper vertical) y viajero a un lado; datos (`DetailList`) e historial al otro. En móvil, total y acciones primero |
+| `components/cancel-order-dialog.tsx` | Confirmación de «Cancelar pedido» (sustituye a `window.confirm`; la mutación sigue en `useCancelOrder`) |
+| `components/form-steps.tsx`, `size-icon.tsx`, `order-format.ts` | Indicador de pasos, icono por tamaño y formato de importes y fechas (con prueba). `neededBy` es fecha de día: se muestra con `formatDay` de `lib/dates` |
 
 ## Endpoints que consume
 
@@ -109,6 +111,9 @@ Al añadir una pantalla nueva, no reconstruyas el desglose desde otras fuentes.
   `409` y se trata con el aviso genérico de estado cambiado).
 - No se puede **editar** un encargo: ni corregir un precio, ni cambiar la fecha
   límite. El backend tampoco lo permite.
+- El formulario crea y cotiza todo pedido como `MEDIUM` (`DEFAULT_SIZE`): no hay
+  selector de tamaño y el `size` que envían los productos recomendados se ignora.
+  El total del resumen puede diferir del de la vitrina para productos `SMALL`/`LARGE`.
 - El detalle hace polling cada 30 s sin pausar en segundo plano (→ FE-E9).
 - La resolución de producto vive en el cliente con ocho dominios cableados.
 - Sin pruebas del formulario ni del flujo de acciones (solo unitarias de

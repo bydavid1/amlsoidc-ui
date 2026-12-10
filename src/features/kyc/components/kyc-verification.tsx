@@ -2,10 +2,13 @@
 
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import { AlertCircle, BadgeCheck, Clock, RotateCcw, XCircle } from "lucide-react";
+import { BadgeCheck, Camera, Clock, IdCard, Plane, RotateCcw, Send, XCircle } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
+import { ErrorState } from "@/components/feedback/error-state";
+import { FormActions, FormSection } from "@/components/layout/form-section";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -26,46 +29,9 @@ import {
 import { normalizeDocumentNumber } from "@/features/kyc/document-types";
 import { UploadedFile } from "@/features/uploads/api";
 import { DocumentUploadField } from "./document-upload-field";
-
-function StatusBanner({
-  icon: Icon,
-  tone,
-  title,
-  description,
-}: {
-  icon: typeof Clock;
-  tone: "progress" | "success" | "danger";
-  title: string;
-  description: string;
-}) {
-  const toneClass = {
-    progress: "border-primary/25 bg-primary/5 text-primary",
-    success: "border-semantic-up/25 bg-semantic-up/5 text-semantic-up",
-    danger: "border-semantic-down/25 bg-semantic-down/5 text-semantic-down",
-  }[tone];
-
-  return (
-    <Card className={`rounded-[24px] shadow-none ${toneClass}`}>
-      <CardContent className="flex items-start gap-4 px-8 py-6">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-background">
-          <Icon className="size-5" />
-        </span>
-        <div>
-          <p className="title-md text-ink">{title}</p>
-          <p className="body-sm text-body-text">{description}</p>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
+import { KycStatusCard } from "./kyc-steps";
 
 type SubmissionMode = "first" | "after-rejection" | "retry";
-
-const SUBMISSION_TITLES: Record<SubmissionMode, string> = {
-  first: "Verificación de identidad",
-  "after-rejection": "Nueva verificación",
-  retry: "Reenvío de verificación",
-};
 
 function SubmissionForm({ mode }: { mode: SubmissionMode }) {
   const [countryIso2, setCountryIso2] = useState("");
@@ -84,54 +50,44 @@ function SubmissionForm({ mode }: { mode: SubmissionMode }) {
     selfie !== null;
 
   return (
-    <Card className="rounded-[24px] border-hairline shadow-none">
-      <CardContent className="space-y-6 p-8">
-        <div>
-          <h2 className="title-md text-ink">{SUBMISSION_TITLES[mode]}</h2>
-          <p className="body-sm text-body-text">
-            Documento de identidad y selfie. Requerido para reclamar el primer encargo.
-          </p>
+    <div className="space-y-6">
+      <FormSection title="Documento de identidad" icon={IdCard}>
+        <div className="grid content-start gap-2">
+          <Label htmlFor="kyc-country">País de emisión</Label>
+          <CountrySelect id="kyc-country" value={countryIso2} onChange={setCountryIso2} />
         </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="kyc-country">País de emisión</Label>
-            <CountrySelect
-              id="kyc-country"
-              value={countryIso2}
-              onChange={setCountryIso2}
-              className="h-11 rounded-full"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="kyc-type">Tipo de documento</Label>
-            <Select value={type} onValueChange={(v) => setType(v as IdentityDocumentType)}>
-              <SelectTrigger id="kyc-type" className="h-11 w-full rounded-full">
-                <SelectValue placeholder="Seleccionar tipo" />
-              </SelectTrigger>
-              <SelectContent>
-                {DOCUMENT_TYPE_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+        <div className="grid content-start gap-2">
+          <Label htmlFor="kyc-type">Tipo de documento</Label>
+          <Select value={type} onValueChange={(v) => setType(v as IdentityDocumentType)}>
+            <SelectTrigger id="kyc-type">
+              <SelectValue placeholder="Seleccionar tipo" />
+            </SelectTrigger>
+            <SelectContent>
+              {DOCUMENT_TYPE_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
-
-        <div className="space-y-1.5">
+        <div className="grid content-start gap-2 sm:col-span-2">
           <Label htmlFor="kyc-number">Número de documento</Label>
           <Input
             id="kyc-number"
             value={number}
             onChange={(e) => setNumber(e.target.value)}
-            placeholder="Número como aparece en el documento"
             maxLength={64}
-            className="h-11 rounded-full"
+            autoComplete="off"
+            aria-describedby="kyc-number-hint"
           />
+          <p id="kyc-number-hint" className="caption text-muted-foreground">
+            Tal como aparece en el documento.
+          </p>
         </div>
+      </FormSection>
 
+      <FormSection title="Fotografías" icon={Camera}>
         <DocumentUploadField
           label="Foto del documento"
           hint="Cara frontal, con el número legible."
@@ -139,7 +95,6 @@ function SubmissionForm({ mode }: { mode: SubmissionMode }) {
           value={documentFront}
           onChange={setDocumentFront}
         />
-
         <DocumentUploadField
           label="Selfie"
           hint="Rostro de frente, con buena iluminación."
@@ -147,9 +102,11 @@ function SubmissionForm({ mode }: { mode: SubmissionMode }) {
           value={selfie}
           onChange={setSelfie}
         />
+      </FormSection>
 
+      <FormActions>
         <Button
-          className="h-12 w-full rounded-full font-semibold"
+          size="lg"
           disabled={!canSubmit || submit.isPending}
           onClick={() => {
             if (!documentFront || !selfie || type === "") return;
@@ -174,10 +131,11 @@ function SubmissionForm({ mode }: { mode: SubmissionMode }) {
             });
           }}
         >
+          <Send aria-hidden />
           {submit.isPending ? "Enviando…" : mode === "retry" ? "Reenviar verificación" : "Enviar verificación"}
         </Button>
-      </CardContent>
-    </Card>
+      </FormActions>
+    </div>
   );
 }
 
@@ -186,9 +144,9 @@ export function KycVerification() {
 
   if (query.isLoading) {
     return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-64 rounded-full" />
+      <div aria-busy aria-label="Cargando" className="space-y-6">
         <Skeleton className="h-40 w-full rounded-[24px]" />
+        <Skeleton className="h-64 w-full rounded-[24px]" />
       </div>
     );
   }
@@ -196,62 +154,66 @@ export function KycVerification() {
   if (query.isError) {
     // sin estado del expediente no se ofrece el formulario: podría existir uno activo
     return (
-      <div className="space-y-6">
-        <h1 className="display-sm text-ink">Verificación de identidad</h1>
-        <StatusBanner
-          icon={AlertCircle}
-          tone="danger"
-          title="Estado no disponible"
-          description="No se pudo cargar el estado de la verificación."
-        />
-        <Button variant="secondary" className="rounded-full" onClick={() => void query.refetch()}>
-          Reintentar
-        </Button>
-      </div>
+      <ErrorState
+        title="No se pudo cargar el estado de la verificación"
+        onRetry={() => void query.refetch()}
+      />
     );
   }
 
   const kycCase = query.data ?? null;
   const lastDecision = kycCase?.manualDecisions[0] ?? null;
+  const status = kycCase?.status ?? "NONE";
 
   return (
     <div className="space-y-6">
-      <h1 className="display-sm text-ink">Verificación de identidad</h1>
+      <KycStatusCard status={status} />
 
       {kycCase?.status === "SUBMITTED" || kycCase?.status === "IN_REVIEW" ? (
-        <StatusBanner
-          icon={Clock}
-          tone="progress"
-          title="Verificación en revisión"
-          description={`Enviada el ${format(new Date(kycCase.submittedAt), "d 'de' MMMM", { locale: es })}. Recibirás una notificación con el resultado.`}
-        />
+        <Alert variant="info">
+          <Clock aria-hidden />
+          <AlertTitle>Verificación en revisión</AlertTitle>
+          <AlertDescription>
+            Enviada el {format(new Date(kycCase.submittedAt), "d 'de' MMMM yyyy", { locale: es })}. Recibirás una
+            notificación con el resultado.
+          </AlertDescription>
+        </Alert>
       ) : kycCase?.status === "APPROVED" ? (
-        <StatusBanner
-          icon={BadgeCheck}
-          tone="success"
-          title="Verificación aprobada"
-          description="Tu cuenta está habilitada para reclamar encargos."
-        />
+        <>
+          <Alert variant="success">
+            <BadgeCheck aria-hidden />
+            <AlertTitle>Verificación aprobada</AlertTitle>
+            <AlertDescription>Tu cuenta está habilitada para reclamar encargos.</AlertDescription>
+          </Alert>
+          <Button asChild variant="outline">
+            <Link href="/viajar">
+              <Plane aria-hidden /> Ver mis viajes
+            </Link>
+          </Button>
+        </>
       ) : kycCase?.status === "RETRY_REQUESTED" ? (
         // la API acepta el reenvío sobre el mismo expediente y lo devuelve a SUBMITTED
-        <div className="space-y-4">
-          <StatusBanner
-            icon={RotateCcw}
-            tone="danger"
-            title="Reenvío solicitado"
-            description={`Motivo: ${lastDecision?.reason ?? "documentación incompleta o ilegible."}`}
-          />
+        <>
+          <Alert variant="warning">
+            <RotateCcw aria-hidden />
+            <AlertTitle>Reenvío solicitado</AlertTitle>
+            <AlertDescription>
+              Motivo: {lastDecision?.reason ?? "documentación incompleta o ilegible."}
+            </AlertDescription>
+          </Alert>
           <SubmissionForm mode="retry" />
-        </div>
+        </>
       ) : (
         <>
           {kycCase?.status === "REJECTED" && (
-            <StatusBanner
-              icon={XCircle}
-              tone="danger"
-              title="Verificación rechazada"
-              description={`Motivo: ${lastDecision?.reason ?? "no especificado."}`}
-            />
+            <Alert variant="error">
+              <XCircle aria-hidden />
+              <AlertTitle>Verificación rechazada</AlertTitle>
+              <AlertDescription>
+                Motivo: {lastDecision?.reason ?? "no especificado."} Envía una nueva verificación con
+                los datos corregidos.
+              </AlertDescription>
+            </Alert>
           )}
           <SubmissionForm mode={kycCase?.status === "REJECTED" ? "after-rejection" : "first"} />
         </>

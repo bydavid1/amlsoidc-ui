@@ -1,9 +1,19 @@
 "use client";
 
+import { Package, PackagePlus, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { ListCard, ListRow } from "@/components/data/list-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { IconTile } from "@/components/feedback/icon-tile";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { PackageIllustration } from "@/components/illustrations/spot";
+import { FormActions, FormSection } from "@/components/layout/form-section";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -12,6 +22,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCreateRecommended, useDeactivateRecommended } from "@/features/admin/api";
+import { formatMoney } from "@/features/admin/components/admin-format";
+import { QueueSection } from "@/features/admin/components/admin-ui";
 import { useRecommendedProducts } from "@/features/catalog/api";
 import { useCorridors } from "@/features/geography/api";
 import { SIZE_UI, SizeCategory } from "@/features/orders/schemas";
@@ -33,47 +45,88 @@ export default function AdminCurationPage() {
   const canSubmit = name.length >= 2 && url.startsWith("http") && Number(price) > 0 && (originId || origins[0]);
 
   return (
-    <div className="space-y-8">
-      <h1 className="display-sm text-ink">Curaduría</h1>
+    <PageContainer size="medium">
+      <PageHeader title="Productos recomendados" />
 
-      <Card className="rounded-[24px] border-hairline bg-background shadow-none">
-        <CardContent className="space-y-4 p-8">
-          <h2 className="title-md text-ink">Publicar producto recomendado</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
+      <form
+        noValidate
+        className="space-y-6"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!canSubmit || create.isPending) return;
+          create.mutate(
+            {
+              name,
+              productUrl: url,
+              estimatedPriceAmount: Number(price),
+              sizeCategory: size,
+              originCountryId: originId || origins[0].id,
+            },
+            {
+              onSuccess: () => {
+                setName("");
+                setUrl("");
+                setPrice("");
+              },
+            },
+          );
+        }}
+      >
+        <FormSection title="Nuevo producto" icon={PackagePlus}>
+          <div className="min-w-0 space-y-2 sm:col-span-2">
+            <Label htmlFor="rec-name">Nombre</Label>
             <Input
-              placeholder="Nombre (ej. iPhone 15 Pro 256GB)"
+              id="rec-name"
+              placeholder="iPhone 15 Pro 256 GB"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="h-12 rounded-[12px]"
             />
+          </div>
+          <div className="min-w-0 space-y-2 sm:col-span-2">
+            <Label htmlFor="rec-url">Enlace del producto</Label>
             <Input
-              placeholder="URL del producto (https://...)"
+              id="rec-url"
+              type="url"
+              inputMode="url"
+              placeholder="https://www.amazon.com/..."
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              className="h-12 rounded-[12px]"
             />
+          </div>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="rec-price">Precio estimado (USD)</Label>
             <Input
+              id="rec-price"
               type="number"
-              placeholder="Precio estimado (USD)"
+              inputMode="decimal"
+              min={0}
+              step="0.01"
+              placeholder="999.00"
               value={price}
               onChange={(e) => setPrice(e.target.value)}
-              className="h-12 rounded-[12px] font-mono"
+              className="font-mono"
             />
+          </div>
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor="rec-size">Tamaño</Label>
             <Select value={size} onValueChange={(v) => setSize(v as SizeCategory)}>
-              <SelectTrigger className="h-12 w-full rounded-[12px]">
+              <SelectTrigger id="rec-size">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {(Object.keys(SIZE_UI) as SizeCategory[]).map((k) => (
                   <SelectItem key={k} value={k}>
-                    {SIZE_UI[k].label} — {SIZE_UI[k].examples}
+                    {SIZE_UI[k].label} · {SIZE_UI[k].examples}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div className="flex min-w-0 flex-col gap-2">
+            <Label htmlFor="rec-origin">País de compra</Label>
             <Select value={originId || origins[0]?.id} onValueChange={setOriginId}>
-              <SelectTrigger className="h-12 w-full rounded-[12px]">
-                <SelectValue placeholder="País de compra" />
+              <SelectTrigger id="rec-origin">
+                <SelectValue placeholder="Selecciona" />
               </SelectTrigger>
               <SelectContent>
                 {origins.map((c) => (
@@ -84,62 +137,47 @@ export default function AdminCurationPage() {
               </SelectContent>
             </Select>
           </div>
-          <Button
-            className="h-12 rounded-full px-8 font-semibold"
-            disabled={!canSubmit || create.isPending}
-            onClick={() =>
-              create.mutate(
-                {
-                  name,
-                  productUrl: url,
-                  estimatedPriceAmount: Number(price),
-                  sizeCategory: size,
-                  originCountryId: originId || origins[0].id,
-                },
-                {
-                  onSuccess: () => {
-                    setName("");
-                    setUrl("");
-                    setPrice("");
-                  },
-                },
-              )
-            }
-          >
-            {create.isPending ? "Publicando…" : "Publicar"}
+        </FormSection>
+        <FormActions>
+          <Button type="submit" disabled={!canSubmit || create.isPending}>
+            {create.isPending ? "Publicando…" : "Publicar producto"}
           </Button>
-        </CardContent>
-      </Card>
+        </FormActions>
+      </form>
 
-      <section className="space-y-3">
-        <h2 className="title-md text-ink">Activos ({products.data?.length ?? "…"})</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {products.data?.map((p) => (
-            <Card key={p.id} className="rounded-[16px] border-hairline bg-background shadow-none">
-              <CardContent className="flex items-center justify-between gap-4 px-5 py-4">
-                <div className="min-w-0">
-                  <p className="title-sm truncate text-ink">{p.name}</p>
-                  <p className="caption text-body-text">
-                    {SIZE_UI[p.sizeCategory].label} ·{" "}
-                    <span className="number-display !text-[12px]">
-                      ${p.estimatedPriceAmount.toFixed(2)}
-                    </span>
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="shrink-0 rounded-full font-semibold text-semantic-down"
-                  disabled={deactivate.isPending}
-                  onClick={() => deactivate.mutate(p.id)}
-                >
-                  Retirar
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
-    </div>
+      <QueueSection title="Publicados" icon={Sparkles} count={products.data?.length}>
+        {products.isLoading ? (
+          <ListSkeleton rows={3} />
+        ) : products.isError ? (
+          <ErrorState title="No se pudieron cargar los productos" onRetry={() => void products.refetch()} />
+        ) : (products.data ?? []).length === 0 ? (
+          <EmptyState illustration={<PackageIllustration />} title="Sin productos recomendados" />
+        ) : (
+          <ListCard>
+            {products.data?.map((p) => (
+              <ListRow
+                key={p.id}
+                leading={<IconTile icon={Package} />}
+                title={p.name}
+                meta={SIZE_UI[p.sizeCategory].label}
+                trailing={
+                  <>
+                    <span className="number-display text-base text-ink">{formatMoney(p.estimatedPriceAmount)}</span>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      disabled={deactivate.isPending}
+                      onClick={() => deactivate.mutate(p.id)}
+                    >
+                      Retirar
+                    </Button>
+                  </>
+                }
+              />
+            ))}
+          </ListCard>
+        )}
+      </QueueSection>
+    </PageContainer>
   );
 }

@@ -1,15 +1,21 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Check, Search } from "lucide-react";
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { SearchIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Label } from "@/components/ui/label";
 import { AdminUser, useAdminUsers, useSetTeamRoles } from "@/features/admin/api";
 import { TEAM_ROLES, teamRoleLabel } from "@/features/admin/roles";
 import { useAuth } from "@/features/auth/auth-provider";
 import { cn } from "@/lib/utils";
+import { personLabel, roleLabel } from "./admin-format";
+import { PersonAvatar, UserStatusBadge } from "./admin-ui";
 
 function RoleChip({
   user,
@@ -28,8 +34,9 @@ function RoleChip({
   return (
     <button
       type="button"
+      aria-pressed={active}
       disabled={setRoles.isPending || lockedAdminOnSelf}
-      title={lockedAdminOnSelf ? "No podés quitarte tu propio rol Admin" : undefined}
+      title={lockedAdminOnSelf ? "No puedes quitarte tu propio rol de administrador" : undefined}
       onClick={() => {
         const next = active
           ? currentTeamRoles.filter((r) => r !== role)
@@ -37,12 +44,13 @@ function RoleChip({
         setRoles.mutate({ userId: user.id, roles: next });
       }}
       className={cn(
-        "rounded-full border px-3 py-1.5 caption-strong transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors outline-none focus-visible:ring-4 focus-visible:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-50",
         active
-          ? "border-primary bg-primary text-primary-foreground"
-          : "border-hairline bg-background text-body-text hover:border-primary/40",
+          ? "border-primary/30 bg-primary-soft text-primary"
+          : "border-hairline bg-background text-body-text hover:border-muted-soft hover:text-ink",
       )}
     >
+      {active && <Check className="size-4" aria-hidden />}
       {teamRoleLabel(role)}
     </button>
   );
@@ -54,61 +62,76 @@ export function TeamRoles() {
   const { user: me } = useAuth();
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="display-sm text-ink">Equipo</h1>
-        <p className="body-sm text-body-text">
-          Asigná o quitá roles internos: Admin, Operación, Soporte de disputas, Riesgo/Legal.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Equipo"
+        description="Roles internos por usuario: Admin, Operación, Soporte de disputas y Riesgo / Legal."
+      />
 
-      <div className="relative max-w-md">
-        <Search className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          placeholder="Buscar por email, nombre o teléfono"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="h-12 rounded-full bg-background pl-11"
-        />
+      <div className="max-w-md space-y-2">
+        <Label htmlFor="team-search">Buscar usuario</Label>
+        <div className="relative">
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            id="team-search"
+            type="search"
+            placeholder="Nombre, correo o teléfono"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="pl-11"
+          />
+        </div>
       </div>
 
       {users.isLoading ? (
-        <Skeleton className="h-48 w-full rounded-[16px]" />
+        <ListSkeleton rows={5} />
+      ) : users.isError ? (
+        <ErrorState title="No se pudieron cargar los usuarios" onRetry={() => void users.refetch()} />
+      ) : (users.data ?? []).length === 0 ? (
+        <EmptyState
+          illustration={<SearchIllustration />}
+          title="Sin resultados"
+          description={q ? `Ningún usuario coincide con «${q}».` : "No hay usuarios registrados."}
+        />
       ) : (
-        <div className="space-y-2">
-          {users.data?.map((u) => (
-            <Card key={u.id} className="rounded-[16px] border-hairline bg-background shadow-none">
-              <CardContent className="space-y-3 px-6 py-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+        <ul className="divide-y divide-hairline-soft overflow-hidden rounded-[24px] border border-hairline bg-card">
+          {users.data?.map((u) => {
+            const name = personLabel(u.firstName, u.email);
+            const customerRoles = u.roles.filter((r) => !(TEAM_ROLES as string[]).includes(r));
+            return (
+              <li
+                key={u.id}
+                className="flex flex-col gap-4 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <PersonAvatar name={name} />
                   <div className="min-w-0">
-                    <p className="title-sm truncate text-ink">
-                      {u.firstName ?? "(sin nombre)"}{" "}
-                      <span className="body-sm font-normal text-body-text">{u.email}</span>
+                    <p className="flex flex-wrap items-center gap-2">
+                      <span className="title-sm truncate text-ink">{u.firstName ?? "Sin nombre"}</span>
+                      {u.status !== "ACTIVE" && <UserStatusBadge status={u.status} />}
                     </p>
-                    <p className="caption text-body-text">
-                      {u.roles.filter((r) => !(TEAM_ROLES as string[]).includes(r)).join(", ") ||
-                        "sin roles de cliente"}
+                    <p className="caption truncate text-body-text">
+                      {u.email}
+                      {" · "}
+                      {customerRoles.length > 0
+                        ? customerRoles.map(roleLabel).join(", ")
+                        : "Sin roles de cliente"}
                     </p>
                   </div>
-                  {u.status !== "ACTIVE" && (
-                    <Badge className="rounded-full bg-surface-strong caption-strong text-semantic-down">
-                      Suspendido
-                    </Badge>
-                  )}
                 </div>
-                <div className="flex flex-wrap gap-2">
+                <div role="group" aria-label={`Roles de equipo de ${name}`} className="flex flex-wrap gap-2">
                   {TEAM_ROLES.map((role) => (
                     <RoleChip key={role} user={u} role={role} isSelf={u.id === me?.id} />
                   ))}
                 </div>
-              </CardContent>
-            </Card>
-          ))}
-          {users.data?.length === 0 && (
-            <p className="body-md text-body-text">Sin resultados para “{q}”.</p>
-          )}
-        </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
-    </div>
+    </PageContainer>
   );
 }

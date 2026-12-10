@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { CircleAlert } from "lucide-react";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { Slot } from "@radix-ui/react-slot";
 import {
@@ -76,7 +77,7 @@ function FormItem({ className, ...props }: React.ComponentProps<"div">) {
 
   return (
     <FormItemContext.Provider value={{ id }}>
-      <div data-slot="form-item" className={cn("grid gap-2", className)} {...props} />
+      <div data-slot="form-item" className={cn("grid content-start gap-2", className)} {...props} />
     </FormItemContext.Provider>
   );
 }
@@ -121,7 +122,7 @@ function FormDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="form-description"
       id={formDescriptionId}
-      className={cn("text-muted-foreground text-sm", className)}
+      className={cn("caption text-muted-foreground", className)}
       {...props}
     />
   );
@@ -139,10 +140,12 @@ function FormMessage({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="form-message"
       id={formMessageId}
-      className={cn("text-destructive text-sm", className)}
+      role={error ? "alert" : undefined}
+      className={cn("caption flex items-start gap-1.5 font-medium text-destructive", className)}
       {...props}
     >
-      {body}
+      {error && <CircleAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />}
+      <span>{body}</span>
     </p>
   );
 }

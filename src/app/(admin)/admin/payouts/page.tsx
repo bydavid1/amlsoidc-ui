@@ -1,112 +1,272 @@
 "use client";
 
+import { History, RotateCcw, Wallet } from "lucide-react";
+import { ListCard, ListRow } from "@/components/data/list-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { IconTile } from "@/components/feedback/icon-tile";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { PaymentIllustration, SuccessIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
+  Payout,
+  Refund,
   useMarkPayoutPaid,
   useMarkRefunded,
   usePayouts,
   useRefunds,
 } from "@/features/admin/api";
+import { formatDate, formatMoney } from "@/features/admin/components/admin-format";
+import { QueueSection, StatusPill, TableCard } from "@/features/admin/components/admin-ui";
+import { shortId } from "@/features/admin/kyc-format";
+
+const EMPTY_BORDER = "rounded-[24px] border border-dashed border-hairline";
+
+function travelerName(p: Payout): string {
+  return p.travelerFirstName ?? "Viajero sin nombre";
+}
+
+function DuePayouts({ payouts }: { payouts: Payout[] }) {
+  const markPaid = useMarkPayoutPaid();
+
+  const action = (p: Payout) => (
+    <Button size="sm" disabled={markPaid.isPending} onClick={() => markPaid.mutate(p.paymentId)}>
+      Marcar como pagado
+    </Button>
+  );
+
+  return (
+    <>
+      <TableCard className="hidden lg:block">
+        <Table className="min-w-[720px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Viajero</TableHead>
+              <TableHead>Pedido</TableHead>
+              <TableHead className="text-right">Importe</TableHead>
+              <TableHead className="text-right">Acciones</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {payouts.map((p) => (
+              <TableRow key={p.paymentId}>
+                <TableCell>
+                  <p className="font-medium text-ink">{travelerName(p)}</p>
+                  {p.travelerPhone && <p className="number-display text-xs text-body-text">{p.travelerPhone}</p>}
+                </TableCell>
+                <TableCell className="max-w-[280px] truncate text-body-text">{p.productName}</TableCell>
+                <TableCell className="text-right">
+                  <span className="number-display text-sm font-semibold">{formatMoney(p.rewardAmount)}</span>
+                </TableCell>
+                <TableCell className="text-right">{action(p)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableCard>
+      <ListCard className="lg:hidden">
+        {payouts.map((p) => (
+          <ListRow
+            key={p.paymentId}
+            leading={<IconTile icon={Wallet} />}
+            title={travelerName(p)}
+            meta={
+              <>
+                <span className="block truncate">{p.productName}</span>
+                {p.travelerPhone && <span className="number-display block text-xs">{p.travelerPhone}</span>}
+              </>
+            }
+            trailing={
+              <>
+                <span className="number-display text-base font-semibold text-ink">{formatMoney(p.rewardAmount)}</span>
+                {action(p)}
+              </>
+            }
+          />
+        ))}
+      </ListCard>
+    </>
+  );
+}
+
+function PendingRefunds({ refunds }: { refunds: Refund[] }) {
+  const markRefunded = useMarkRefunded();
+
+  const action = (r: Refund) => (
+    <Button
+      size="sm"
+      variant="secondary"
+      disabled={markRefunded.isPending}
+      onClick={() => markRefunded.mutate(r.paymentId)}
+    >
+      Marcar como reembolsado
+    </Button>
+  );
+
+  return (
+    <>
+      <TableCard className="hidden lg:block">
+        <Table className="min-w-[640px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Pedido</TableHead>
+              <TableHead>Moneda</TableHead>
+              <TableHead className="text-right">Importe</TableHead>
+              <TableHead className="text-right">Acciones</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {refunds.map((r) => (
+              <TableRow key={r.paymentId}>
+                <TableCell>
+                  <span className="number-display text-sm">{shortId(r.orderId)}</span>
+                </TableCell>
+                <TableCell className="text-body-text">{r.currency}</TableCell>
+                <TableCell className="text-right">
+                  <span className="number-display text-sm font-semibold">{formatMoney(r.amount, r.currency)}</span>
+                </TableCell>
+                <TableCell className="text-right">{action(r)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableCard>
+      <ListCard className="lg:hidden">
+        {refunds.map((r) => (
+          <ListRow
+            key={r.paymentId}
+            leading={<IconTile icon={RotateCcw} tone="neutral" />}
+            title={
+              <>
+                Pedido <span className="number-display text-sm">{shortId(r.orderId)}</span>
+              </>
+            }
+            meta={r.currency}
+            trailing={
+              <>
+                <span className="number-display text-base font-semibold text-ink">
+                  {formatMoney(r.amount, r.currency)}
+                </span>
+                {action(r)}
+              </>
+            }
+          />
+        ))}
+      </ListCard>
+    </>
+  );
+}
+
+function PaidPayouts({ payouts }: { payouts: Payout[] }) {
+  return (
+    <>
+      <TableCard className="hidden lg:block">
+        <Table className="min-w-[720px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Viajero</TableHead>
+              <TableHead>Pedido</TableHead>
+              <TableHead>Fecha de pago</TableHead>
+              <TableHead>Estado</TableHead>
+              <TableHead className="text-right">Importe</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {payouts.map((p) => (
+              <TableRow key={p.paymentId}>
+                <TableCell className="font-medium">{travelerName(p)}</TableCell>
+                <TableCell className="max-w-[280px] truncate text-body-text">{p.productName}</TableCell>
+                <TableCell className="whitespace-nowrap text-body-text">
+                  {p.payoutAt ? formatDate(p.payoutAt) : "—"}
+                </TableCell>
+                <TableCell>
+                  <StatusPill label="Pagado" toneClass="text-semantic-up" />
+                </TableCell>
+                <TableCell className="text-right">
+                  <span className="number-display text-sm">{formatMoney(p.rewardAmount)}</span>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableCard>
+      <ListCard className="lg:hidden">
+        {payouts.map((p) => (
+          <ListRow
+            key={p.paymentId}
+            leading={<IconTile icon={Wallet} tone="neutral" />}
+            title={travelerName(p)}
+            meta={`${p.productName}${p.payoutAt ? ` · ${formatDate(p.payoutAt)}` : ""}`}
+            trailing={
+              <>
+                <StatusPill label="Pagado" toneClass="text-semantic-up" />
+                <span className="number-display text-base text-ink">{formatMoney(p.rewardAmount)}</span>
+              </>
+            }
+          />
+        ))}
+      </ListCard>
+    </>
+  );
+}
 
 export default function AdminPayoutsPage() {
   const due = usePayouts("DUE");
   const paid = usePayouts("PAID_OUT");
   const refunds = useRefunds();
-  const markPaid = useMarkPayoutPaid();
-  const markRefunded = useMarkRefunded();
 
   return (
-    <div className="space-y-10">
-      <h1 className="display-sm text-ink">Payouts y reembolsos</h1>
+    <PageContainer>
+      <PageHeader title="Pagos y reembolsos" description="Pagos pendientes a viajeros y reembolsos a compradores." />
 
-      <section className="space-y-3">
-        <h2 className="title-md text-ink">
-          Pagar a viajeros ({due.data?.length ?? "…"})
-        </h2>
+      <QueueSection title="Pagos pendientes a viajeros" icon={Wallet} count={due.data?.length}>
         {due.isLoading ? (
-          <Skeleton className="h-24 w-full rounded-[16px]" />
+          <ListSkeleton rows={3} />
+        ) : due.isError ? (
+          <ErrorState title="No se pudieron cargar los pagos pendientes" onRetry={() => void due.refetch()} />
         ) : (due.data ?? []).length === 0 ? (
-          <p className="body-md text-body-text">Sin payouts pendientes. 🎉</p>
+          <EmptyState illustration={<SuccessIllustration />} title="Sin pagos pendientes" />
         ) : (
-          due.data?.map((p) => (
-            <Card key={p.paymentId} className="rounded-[16px] border-hairline bg-background shadow-none">
-              <CardContent className="flex flex-wrap items-center justify-between gap-4 px-6 py-5">
-                <div>
-                  <p className="title-sm text-ink">
-                    {p.travelerFirstName ?? "Viajero"} —{" "}
-                    <span className="number-display !text-[15px] text-semantic-up">
-                      ${p.rewardAmount.toFixed(2)}
-                    </span>
-                  </p>
-                  <p className="caption text-body-text">
-                    {p.productName}
-                    {p.travelerPhone && (
-                      <>
-                        {" · "}
-                        <span className="number-display !text-[12px]">{p.travelerPhone}</span>
-                      </>
-                    )}
-                  </p>
-                </div>
-                <Button
-                  className="h-11 rounded-full px-5 font-semibold"
-                  disabled={markPaid.isPending}
-                  onClick={() => markPaid.mutate(p.paymentId)}
-                >
-                  Ya le pagué
-                </Button>
-              </CardContent>
-            </Card>
-          ))
+          <DuePayouts payouts={due.data ?? []} />
         )}
-      </section>
+      </QueueSection>
 
-      <section className="space-y-3">
-        <h2 className="title-md text-ink">Reembolsos pendientes ({refunds.data?.length ?? "…"})</h2>
-        {(refunds.data ?? []).length === 0 ? (
-          <p className="body-md text-body-text">Sin reembolsos pendientes.</p>
+      <QueueSection title="Reembolsos pendientes" icon={RotateCcw} count={refunds.data?.length}>
+        {refunds.isLoading ? (
+          <ListSkeleton rows={2} />
+        ) : refunds.isError ? (
+          <ErrorState title="No se pudieron cargar los reembolsos" onRetry={() => void refunds.refetch()} />
+        ) : (refunds.data ?? []).length === 0 ? (
+          <EmptyState
+            compact
+            illustration={<PaymentIllustration />}
+            title="Sin reembolsos pendientes"
+            className={EMPTY_BORDER}
+          />
         ) : (
-          refunds.data?.map((r) => (
-            <Card key={r.paymentId} className="rounded-[16px] border-hairline bg-background shadow-none">
-              <CardContent className="flex flex-wrap items-center justify-between gap-4 px-6 py-5">
-                <p className="title-sm text-ink">
-                  Pedido {r.orderId.slice(0, 8)} —{" "}
-                  <span className="number-display !text-[15px] text-semantic-down">
-                    ${r.amount.toFixed(2)} {r.currency}
-                  </span>
-                </p>
-                <Button
-                  variant="secondary"
-                  className="h-11 rounded-full px-5 font-semibold"
-                  disabled={markRefunded.isPending}
-                  onClick={() => markRefunded.mutate(r.paymentId)}
-                >
-                  Reembolso ejecutado
-                </Button>
-              </CardContent>
-            </Card>
-          ))
+          <PendingRefunds refunds={refunds.data ?? []} />
         )}
-      </section>
+      </QueueSection>
 
-      <section className="space-y-3">
-        <h2 className="title-sm text-body-text">Historial de payouts</h2>
-        {paid.data?.map((p) => (
-          <div
-            key={p.paymentId}
-            className="flex items-center justify-between rounded-[12px] bg-background px-5 py-3"
-          >
-            <span className="body-sm text-body-text">
-              {p.travelerFirstName ?? "Viajero"} · {p.productName}
-            </span>
-            <span className="number-display !text-[13px] text-body-text">
-              ${p.rewardAmount.toFixed(2)} ✓
-            </span>
-          </div>
-        ))}
-      </section>
-    </div>
+      <QueueSection title="Historial de pagos" icon={History} count={paid.data?.length}>
+        {paid.isLoading ? (
+          <ListSkeleton rows={2} />
+        ) : paid.isError ? (
+          <ErrorState title="No se pudo cargar el historial" onRetry={() => void paid.refetch()} />
+        ) : (paid.data ?? []).length === 0 ? (
+          <EmptyState
+            compact
+            illustration={<PaymentIllustration />}
+            title="Sin pagos registrados"
+            className={EMPTY_BORDER}
+          />
+        ) : (
+          <PaidPayouts payouts={paid.data ?? []} />
+        )}
+      </QueueSection>
+    </PageContainer>
   );
 }

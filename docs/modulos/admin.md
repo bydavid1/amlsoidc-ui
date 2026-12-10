@@ -18,6 +18,9 @@ Ficheros: `src/features/admin/**`, `src/app/(admin)/admin/**`.
 |---------|--------|
 | `api.ts` | Esquemas Zod + llamadas + hooks de todas las áreas de administración, y el helper `adminMutation` (mensajes por código y tratamiento de `409`) |
 | `roles.ts` | `TEAM_ROLES` y etiquetas de los roles de equipo |
+| `components/admin-format.ts` | Formato de la consola: importes, fechas, flujo (`Flujo C · Entrega por hub`), roles. Con prueba (`admin-format.test.ts`) |
+| `components/admin-ui.tsx` | Presentación compartida: `SectionCard`, `QueueSection`, `TableCard`, `StatusPill`, `KycStatusBadge`, `UserStatusBadge`, `RoleBadges`, `PersonAvatar` |
+| `components/document-fields.tsx` | Campos de país, tipo y número de documento (blocklist y búsqueda de usuarios) |
 | `components/dashboard.tsx` | Inicio: resumen de pedidos y de moderación |
 | `components/admin-order-detail.tsx` | Expediente del pedido |
 | `components/kyc-queue.tsx`, `kyc-case-detail.tsx` | Cola de revisión KYC y expediente con visor de artefactos y decisión |
@@ -25,12 +28,18 @@ Ficheros: `src/features/admin/**`, `src/app/(admin)/admin/**`.
 | `components/user-profile.tsx` | Ficha de usuario: suspender / reactivar con motivo, historial de moderación |
 | `components/traveler-risk-profile.tsx` | Perfil de riesgo del viajero y ajuste de límite |
 | `components/team-roles.tsx` | Asignación de roles de equipo |
-| `app/(admin)/admin/layout.tsx` | Shell con barra lateral; cada sección se filtra por rol |
+| `app/(admin)/admin/layout.tsx` | Shell con barra lateral desde `xl` y barra superior con panel lateral (`Sheet`) por debajo; cada sección se filtra por rol |
 
 `api.ts` concentra esquemas y hooks de todas las áreas y es el fichero más grande
 de `features/`: conviene dividirlo por área.
 
 ## Pantallas
+
+Etiquetas de navegación (2026-12-10): Pedidos (`/admin/operacion`), Finanzas
+(`/admin/dinero`), Pagos y reembolsos (`/admin/payouts`), Verificación KYC,
+Documentos bloqueados (`/admin/blocklist`), Productos recomendados
+(`/admin/curaduria`). Los `href` no cambiaron. Colas en `Table` desde `lg` y en
+`ListCard` por debajo.
 
 | Ruta | Qué hace | Rol requerido | Estado |
 |------|----------|---------------|--------|
@@ -145,8 +154,8 @@ activo. El mensaje al viajero está en `features/assignments/hooks.ts`.
   el layout la gateaba como `ADMIN` por omisión y un usuario `RIESGO_LEGAL` (el
   rol que exige el backend) veía "acceso restringido"; corregido con
   `HIDDEN_SECTIONS`.
-- Sin componente `table` ni `pagination` en el design system: todas las colas son
-  divs a mano.
+- Sin componente `pagination` en el design system; las colas usan `Table`
+  (`components/ui/table.tsx`) desde el 2026-12-10.
 - Sin exportación a CSV de ninguna cola.
 - Sin pruebas de componentes.
 
@@ -161,7 +170,8 @@ activo. El mensaje al viajero está en `features/assignments/hooks.ts`.
 - [ ] Ordenación por urgencia y señal de holgura crítica *(requiere API)*
 - [ ] Curaduría: edición, reactivación, listado de inactivos *(requiere API)*
 - [ ] Dividir `api.ts` por área
-- [ ] Componentes `table` y `pagination` en el design system
-- [ ] Confirmación explícita en `confirm-hub-reception`, con resumen de efectos
+- [x] *2026-12-10* Colas con `Table` y navegación móvil con `Sheet`
+- [ ] Componente `pagination` en el design system
+- [ ] Confirmación explícita en `confirm-hub-reception` desde la cola (en el expediente ya hay diálogo con resumen de efectos desde el 2026-12-10)
 - [ ] Exportación a CSV de las colas
 - [ ] Dashboard de KPI y consulta de auditoría *(requieren API)*

@@ -1,6 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import { PageContainer } from "@/components/layout/page-container";
 import { RequireRole } from "@/components/layout/require-role";
 import { OrderDetail } from "@/features/orders/components/order-detail";
 
@@ -9,9 +10,9 @@ export default function OrderDetailPage() {
 
   return (
     <RequireRole role="BUYER">
-      <div className="mx-auto max-w-[900px] px-6 py-12">
+      <PageContainer size="medium">
         <OrderDetail orderId={params.orderId} />
-      </div>
+      </PageContainer>
     </RequireRole>
   );
 }

@@ -1,95 +1,114 @@
 "use client";
 
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ListCard, ListRow } from "@/components/data/list-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { IdentityIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useKycCases } from "@/features/admin/api";
-import { kycStatusLabel, kycStatusToneClass } from "@/features/admin/kyc-format";
-import { cn } from "@/lib/utils";
+import { documentTypeLabel } from "@/features/admin/kyc-format";
+import { formatDateTime, personLabel } from "./admin-format";
+import { KycStatusBadge, PersonAvatar, TableCard } from "./admin-ui";
 
 export function KycQueue() {
   const cases = useKycCases();
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="display-sm text-ink">Revisión manual KYC</h1>
-        <p className="body-sm text-body-text">
-          Casos enviados, en revisión o con reintento solicitado.
-        </p>
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Verificación KYC"
+        description="Expedientes enviados, en revisión o con reintento solicitado."
+      />
 
       {cases.isLoading ? (
-        <Skeleton className="h-64 w-full rounded-[16px]" />
+        <ListSkeleton rows={4} />
       ) : cases.isError ? (
-        <Card className="rounded-[16px] border-hairline bg-background shadow-none">
-          <CardContent className="px-5 py-8">
-            <p className="body-md text-semantic-down">
-              No pudimos cargar la cola de KYC. Revisa que el backend esté corriendo y vuelve a
-              intentar.
-            </p>
-          </CardContent>
-        </Card>
+        <ErrorState title="No se pudo cargar la cola de KYC" onRetry={() => void cases.refetch()} />
       ) : (cases.data ?? []).length === 0 ? (
-        <Card className="rounded-[16px] border-hairline bg-background shadow-none">
-          <CardContent className="px-5 py-8">
-            <p className="body-md text-body-text">No hay casos pendientes de revisión.</p>
-          </CardContent>
-        </Card>
+        <EmptyState illustration={<IdentityIllustration />} title="Sin expedientes pendientes" />
       ) : (
-        <Card className="rounded-[16px] border-hairline bg-background shadow-none">
-          <CardContent className="overflow-x-auto p-0">
-            <table className="w-full min-w-[720px] text-left">
-              <thead>
-                <tr className="border-b border-hairline">
-                  {["Viajero", "Enviado", "Estado", ""].map((header) => (
-                    <th key={header} className="caption-strong px-4 py-3 uppercase text-body-text">
-                      {header}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {cases.data?.map((kycCase) => (
-                  <tr key={kycCase.id} className="border-b border-hairline-soft">
-                    <td className="px-4 py-3">
-                      <p className="body-sm font-medium text-ink">
-                        {kycCase.travelerProfile.user.firstName ?? "(sin nombre)"}
-                      </p>
-                      <p className="caption text-body-text">{kycCase.travelerProfile.user.email}</p>
-                    </td>
-                    <td className="body-sm px-4 py-3 text-body-text">
-                      {format(new Date(kycCase.submittedAt), "d MMM yyyy, h:mm a", { locale: es })}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge
-                        className={cn(
-                          "rounded-full bg-surface-strong caption-strong uppercase tracking-wide",
-                          kycStatusToneClass(kycCase.status),
-                        )}
-                      >
-                        {kycStatusLabel(kycCase.status)}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Link
-                        href={`/admin/kyc/${kycCase.id}`}
-                        className="inline-flex items-center gap-1 caption-strong text-primary"
-                      >
-                        Ver expediente <ArrowRight className="size-3.5" />
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </CardContent>
-        </Card>
+        <>
+          <TableCard className="hidden lg:block">
+            <Table className="min-w-[860px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Viajero</TableHead>
+                  <TableHead>Documento</TableHead>
+                  <TableHead>Fecha de envío</TableHead>
+                  <TableHead className="text-right">Archivos</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {cases.data?.map((kycCase) => {
+                  const user = kycCase.travelerProfile.user;
+                  const name = personLabel(user.firstName, user.email);
+                  return (
+                    <TableRow key={kycCase.id}>
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <PersonAvatar name={name} />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-ink">{name}</p>
+                            <p className="caption truncate text-body-text">{user.email}</p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-body-text">
+                        {kycCase.documentCountryIso2} · {documentTypeLabel(kycCase.documentType)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-body-text">
+                        {formatDateTime(kycCase.submittedAt)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <span className="number-display text-sm">{kycCase.artifacts.length}</span>
+                      </TableCell>
+                      <TableCell>
+                        <KycStatusBadge status={kycCase.status} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button asChild size="sm" variant="outline">
+                          <Link href={`/admin/kyc/${kycCase.id}`}>Revisar</Link>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </TableCard>
+          <ListCard className="lg:hidden">
+            {cases.data?.map((kycCase) => {
+              const user = kycCase.travelerProfile.user;
+              const name = personLabel(user.firstName, user.email);
+              return (
+                <ListRow
+                  key={kycCase.id}
+                  href={`/admin/kyc/${kycCase.id}`}
+                  leading={<PersonAvatar name={name} className="size-11" />}
+                  title={name}
+                  meta={
+                    <>
+                      <span className="block truncate">{user.email}</span>
+                      <span className="block">
+                        {kycCase.documentCountryIso2} · {documentTypeLabel(kycCase.documentType)} ·{" "}
+                        {formatDateTime(kycCase.submittedAt)}
+                      </span>
+                    </>
+                  }
+                  trailing={<KycStatusBadge status={kycCase.status} />}
+                />
+              );
+            })}
+          </ListCard>
+        </>
       )}
-    </div>
+    </PageContainer>
   );
 }

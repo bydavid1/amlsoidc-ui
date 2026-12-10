@@ -1,9 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
-import { OrderStatus } from "@/components/status/order-status";
+import { DollarSign, Percent, Wallet } from "lucide-react";
+import { ListCard, ListRow } from "@/components/data/list-card";
+import { StatCard } from "@/components/data/stat-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { PaymentIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
+import { OrderStatus, statusLabel } from "@/components/status/order-status";
 import { OrderStatusBadge } from "@/components/status/order-status-badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -12,7 +22,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useAdminOrders } from "@/features/admin/api";
+import { flowCode, flowName, formatMoney } from "@/features/admin/components/admin-format";
+import { TableCard } from "@/features/admin/components/admin-ui";
 
 const STATUSES: ("ALL" | OrderStatus)[] = [
   "ALL",
@@ -27,13 +40,6 @@ const STATUSES: ("ALL" | OrderStatus)[] = [
   "CANCELLED",
   "EXPIRED",
 ];
-
-function flowLabel(flowType: string): string {
-  if (flowType === "TRAVELER_PURCHASES_PRODUCT") return "A";
-  if (flowType === "BRINGO_PURCHASES_DIRECT_DELIVERY") return "B";
-  if (flowType === "BRINGO_PURCHASES_HUB_DELIVERY") return "C";
-  return flowType;
-}
 
 /** La tabla que nos dice a NOSOTROS: precio + viajero + comisión + total. */
 export default function AdminMoneyPage() {
@@ -50,106 +56,164 @@ export default function AdminMoneyPage() {
     { commission: 0, rewards: 0, volume: 0 },
   );
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="display-sm text-ink">Dinero</h1>
-        <Select value={status} onValueChange={(v) => setStatus(v as "ALL" | OrderStatus)}>
-          <SelectTrigger className="h-11 w-56 rounded-full bg-background">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {STATUSES.map((s) => (
-              <SelectItem key={s} value={s}>
-                {s === "ALL" ? "Todos los estados" : s}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+  const totalsHint = `${rows.length} ${rows.length === 1 ? "pedido" : "pedidos"} del listado`;
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[
-          { label: "Comisión Bringo (listado)", value: totals.commission },
-          { label: "Pagos a viajeros (listado)", value: totals.rewards },
-          { label: "Volumen total (listado)", value: totals.volume },
-        ].map((kpi) => (
-          <Card key={kpi.label} className="rounded-[16px] border-hairline bg-background shadow-none">
-            <CardContent className="px-6 py-5">
-              <p className="caption text-body-text">{kpi.label}</p>
-              <p className="number-display !text-[24px] text-ink">${kpi.value.toFixed(2)}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+  return (
+    <PageContainer>
+      <PageHeader
+        title="Finanzas"
+        description="Desglose por pedido: precio, pago al viajero, comisión y total."
+        actions={
+          <Select value={status} onValueChange={(v) => setStatus(v as "ALL" | OrderStatus)}>
+            <SelectTrigger size="sm" aria-label="Estado" className="sm:w-56">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {STATUSES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {s === "ALL" ? "Todos los estados" : statusLabel(s)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        }
+      />
 
       {orders.isLoading ? (
-        <Skeleton className="h-64 w-full rounded-[16px]" />
+        <div className="space-y-8">
+          <div aria-busy aria-label="Cargando" className="grid gap-4 sm:grid-cols-3">
+            {[1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-[124px] w-full rounded-[24px]" />
+            ))}
+          </div>
+          <ListSkeleton rows={5} />
+        </div>
+      ) : orders.isError ? (
+        <ErrorState title="No se pudieron cargar los pedidos" onRetry={() => void orders.refetch()} />
       ) : (
-        <Card className="rounded-[16px] border-hairline bg-background shadow-none">
-          <CardContent className="overflow-x-auto p-0">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-hairline">
-                  {[
-                    "Producto",
-                    "Comprador",
-                    "Flujo",
-                    "Paso",
-                    "Estado",
-                    "Precio",
-                    "Viajero",
-                    "Bringo",
-                    "Total",
-                  ].map(
-                    (h) => (
-                      <th key={h} className="caption-strong px-5 py-3 uppercase text-body-text">
-                        {h}
-                      </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody>
+        <>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatCard label="Comisión" value={formatMoney(totals.commission)} icon={Percent} hint={totalsHint} />
+            <StatCard
+              label="Pagos a viajeros"
+              value={formatMoney(totals.rewards)}
+              icon={Wallet}
+              tone="neutral"
+              hint={totalsHint}
+            />
+            <StatCard
+              label="Volumen total"
+              value={formatMoney(totals.volume)}
+              icon={DollarSign}
+              tone="neutral"
+              hint={totalsHint}
+            />
+          </div>
+
+          {rows.length === 0 ? (
+            <EmptyState
+              illustration={<PaymentIllustration />}
+              title="Sin pedidos"
+              description={
+                status === "ALL" ? "No hay pedidos registrados." : `No hay pedidos en estado «${statusLabel(status)}».`
+              }
+              action={
+                status !== "ALL" ? (
+                  <Button variant="outline" onClick={() => setStatus("ALL")}>
+                    Ver todos los estados
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <>
+              <TableCard className="hidden lg:block">
+                <Table className="min-w-[900px]">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Pedido</TableHead>
+                      <TableHead>Flujo</TableHead>
+                      <TableHead>Estado</TableHead>
+                      <TableHead className="text-right">Precio</TableHead>
+                      <TableHead className="text-right">Pago al viajero</TableHead>
+                      <TableHead className="text-right">Comisión</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rows.map((o) => (
+                      <TableRow key={o.id}>
+                        <TableCell className="max-w-[280px]">
+                          <Link
+                            href={`/admin/operacion/${o.id}`}
+                            className="block truncate font-medium text-ink hover:text-primary hover:underline"
+                          >
+                            {o.productName}
+                          </Link>
+                          <p className="caption truncate text-body-text">{o.buyerEmail}</p>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <span className="font-medium text-ink">{flowCode(o.flowType)}</span>{" "}
+                          <span className="text-body-text">· {flowName(o.flowType)}</span>
+                        </TableCell>
+                        <TableCell>
+                          <OrderStatusBadge status={o.fulfillmentStatus ?? o.status} />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <span className="number-display text-sm">{formatMoney(o.estimatedPriceAmount)}</span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <span className="number-display text-sm">{formatMoney(o.travelerRewardAmount)}</span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <span className="number-display text-sm">{formatMoney(o.platformFeeAmount)}</span>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <span className="number-display text-sm font-semibold">
+                            {formatMoney(o.buyerTotalAmount)}
+                          </span>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableCard>
+              <ListCard className="lg:hidden">
                 {rows.map((o) => (
-                  <tr key={o.id} className="border-b border-hairline-soft">
-                    <td className="body-sm max-w-40 truncate px-5 py-3 font-medium text-ink">
-                      {o.productName}
-                    </td>
-                    <td className="body-sm max-w-44 truncate px-5 py-3 text-body-text">
-                      {o.buyerEmail}
-                    </td>
-                    <td className="body-sm px-5 py-3 text-body-text">{flowLabel(o.flowType)}</td>
-                    <td className="body-sm px-5 py-3 text-body-text">{o.flowStep}</td>
-                    <td className="px-5 py-3">
-                      <OrderStatusBadge status={o.fulfillmentStatus ?? o.status} />
-                    </td>
-                    <td className="number-display !text-[13px] px-5 py-3">
-                      ${o.estimatedPriceAmount.toFixed(2)}
-                    </td>
-                    <td className="number-display !text-[13px] px-5 py-3 text-semantic-up">
-                      ${o.travelerRewardAmount.toFixed(2)}
-                    </td>
-                    <td className="number-display !text-[13px] px-5 py-3 text-primary">
-                      ${o.platformFeeAmount.toFixed(2)}
-                    </td>
-                    <td className="number-display !text-[13px] px-5 py-3 font-semibold">
-                      ${o.buyerTotalAmount.toFixed(2)}
-                    </td>
-                  </tr>
+                  <ListRow
+                    key={o.id}
+                    title={
+                      <Link href={`/admin/operacion/${o.id}`} className="hover:text-primary hover:underline">
+                        {o.productName}
+                      </Link>
+                    }
+                    meta={
+                      <>
+                        <span className="block truncate">{o.buyerEmail}</span>
+                        <span className="block">
+                          Precio <span className="number-display text-xs text-ink">{formatMoney(o.estimatedPriceAmount)}</span>
+                          {" · "}Viajero{" "}
+                          <span className="number-display text-xs text-ink">{formatMoney(o.travelerRewardAmount)}</span>
+                          {" · "}Comisión{" "}
+                          <span className="number-display text-xs text-ink">{formatMoney(o.platformFeeAmount)}</span>
+                        </span>
+                      </>
+                    }
+                    trailing={
+                      <>
+                        <OrderStatusBadge status={o.fulfillmentStatus ?? o.status} />
+                        <span className="number-display text-base font-semibold text-ink">
+                          {formatMoney(o.buyerTotalAmount)}
+                        </span>
+                      </>
+                    }
+                  />
                 ))}
-                {rows.length === 0 && (
-                  <tr>
-                    <td colSpan={9} className="body-md px-5 py-8 text-center text-body-text">
-                      Sin pedidos con ese filtro.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </CardContent>
-        </Card>
+              </ListCard>
+            </>
+          )}
+        </>
       )}
-    </div>
+    </PageContainer>
   );
 }

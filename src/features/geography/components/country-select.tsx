@@ -31,7 +31,7 @@ export function CountrySelect({
   const countries = useCountries();
 
   if (countries.isLoading) {
-    return <Skeleton className={cn("h-12 w-full rounded-[12px]", className)} />;
+    return <Skeleton className={cn("h-12 w-full", className)} />;
   }
 
   if (countries.isError) {
@@ -58,7 +58,7 @@ export function CountrySelect({
 
   return (
     <Select value={value} onValueChange={onChange} disabled={items.length === 0}>
-      <SelectTrigger id={id} className={cn("h-12 w-full rounded-[12px]", className)}>
+      <SelectTrigger id={id} className={className}>
         <SelectValue placeholder={items.length === 0 ? "Sin países disponibles" : placeholder} />
       </SelectTrigger>
       <SelectContent>

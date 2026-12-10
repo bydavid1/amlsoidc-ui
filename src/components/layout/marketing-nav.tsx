@@ -4,41 +4,50 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-provider";
 
+const SECTIONS = [
+  { href: "#como-funciona", label: "Cómo funciona" },
+  { href: "#seguridad", label: "Seguridad" },
+  { href: "#corredores", label: "Rutas" },
+];
+
 /** top-nav-on-dark del design system, consciente de la sesión. */
 export function MarketingNav() {
   const { status } = useAuth();
 
   return (
     <header className="absolute inset-x-0 top-0 z-40">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-6">
-        <div className="flex items-center gap-8">
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-4 px-4 sm:h-20 sm:px-6">
+        <div className="flex items-center gap-10">
           <Link href="/" className="title-md font-bold text-primary">
             bringo
           </Link>
-          <nav className="hidden items-center gap-6 sm:flex">
-            <a href="#como-funciona" className="text-sm font-medium text-on-dark-soft hover:text-on-dark">
-              Cómo funciona
-            </a>
-            <a href="#corredores" className="text-sm font-medium text-on-dark-soft hover:text-on-dark">
-              Rutas
-            </a>
+          <nav aria-label="Secciones" className="hidden items-center gap-1 md:flex">
+            {SECTIONS.map((section) => (
+              <a
+                key={section.href}
+                href={section.href}
+                className="inline-flex h-10 items-center rounded-full px-4 text-sm font-medium text-on-dark-soft transition-colors hover:bg-on-dark/10 hover:text-on-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {section.label}
+              </a>
+            ))}
           </nav>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
           {status === "authenticated" ? (
-            <Button asChild className="h-10 rounded-full px-5 font-semibold">
-              <Link href="/comprar">Ir a la app</Link>
+            <Button asChild>
+              <Link href="/comprar">Ir a la aplicación</Link>
             </Button>
           ) : (
             <>
               <Button
                 asChild
                 variant="ghost"
-                className="h-10 rounded-full px-4 font-semibold text-on-dark hover:bg-on-dark/10 hover:text-on-dark"
+                className="px-3 text-on-dark hover:bg-on-dark/10 hover:text-on-dark sm:px-5"
               >
                 <Link href="/login">Iniciar sesión</Link>
               </Button>
-              <Button asChild className="h-10 rounded-full px-5 font-semibold">
+              <Button asChild className="px-4 sm:px-5">
                 <Link href="/registro">Crear cuenta</Link>
               </Button>
             </>

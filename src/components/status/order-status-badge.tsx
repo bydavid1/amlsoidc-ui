@@ -1,17 +1,21 @@
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { statusLabel, statusTextClass } from "./order-status";
 
-/** Pill gris con el color semántico SOLO en el texto (regla del design system). */
-export function OrderStatusBadge({ status }: { status: string }) {
+/**
+ * Estado del pedido: punto y texto con el color semántico sobre pill gris
+ * (el semántico va solo en texto y punto, nunca de fondo).
+ */
+export function OrderStatusBadge({ status, className }: { status: string; className?: string }) {
   return (
-    <Badge
+    <span
       className={cn(
-        "rounded-full bg-surface-strong caption-strong uppercase tracking-wide",
+        "inline-flex h-7 w-fit shrink-0 items-center gap-1.5 rounded-full bg-surface-strong px-3 text-xs font-medium whitespace-nowrap",
         statusTextClass(status),
+        className,
       )}
     >
+      <span aria-hidden className="size-1.5 rounded-full bg-current" />
       {statusLabel(status)}
-    </Badge>
+    </span>
   );
 }

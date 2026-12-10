@@ -2,21 +2,26 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ordersApi } from "@/features/orders/api";
 import { ApiError } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+
+const SCORES = [1, 2, 3, 4, 5] as const;
 
 /**
  * Calificación del comprador tras DELIVERED (no hay calificación mutua).
@@ -32,6 +37,8 @@ export function RatingDialog({
   trigger: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
+  const commentId = useId();
+  const scoreLabelId = useId();
   const [open, setOpen] = useState(false);
   const [score, setScore] = useState(0);
   const [hovered, setHovered] = useState(0);
@@ -66,7 +73,7 @@ export function RatingDialog({
           return;
         }
       }
-      toast.error("No se pudo registrar la calificación.");
+      toast.error("No se pudo registrar la calificación. Inténtalo de nuevo.");
     } finally {
       setSubmitting(false);
     }
@@ -75,52 +82,69 @@ export function RatingDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="rounded-[24px] sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="title-lg text-ink">{title}</DialogTitle>
-          <DialogDescription className="body-md text-body-text">
-            La calificación se suma a la reputación del viajero.
-          </DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>La calificación se suma a la reputación del viajero.</DialogDescription>
         </DialogHeader>
 
-        <div className="flex justify-center gap-2 py-4">
-          {[1, 2, 3, 4, 5].map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-label={`${value} estrellas`}
-              onMouseEnter={() => setHovered(value)}
-              onMouseLeave={() => setHovered(0)}
-              onClick={() => setScore(value)}
-              className="rounded-full p-1 transition-transform hover:scale-110"
-            >
-              <Star
-                className={cn(
-                  "size-9",
-                  (hovered || score) >= value
-                    ? "fill-accent-yellow text-accent-yellow"
-                    : "text-hairline",
-                )}
-              />
-            </button>
-          ))}
+        <div className="grid gap-2">
+          <p id={scoreLabelId} className="text-sm font-medium text-ink">
+            Calificación
+          </p>
+          <div className="flex items-center gap-3">
+            <div role="group" aria-labelledby={scoreLabelId} className="-ml-1.5 flex">
+              {SCORES.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-label={value === 1 ? "1 estrella" : `${value} estrellas`}
+                  aria-pressed={score === value}
+                  onMouseEnter={() => setHovered(value)}
+                  onMouseLeave={() => setHovered(0)}
+                  onClick={() => setScore(value)}
+                  className="flex size-11 items-center justify-center rounded-full outline-none transition-colors hover:bg-surface-strong focus-visible:ring-4 focus-visible:ring-primary/20"
+                >
+                  <Star
+                    aria-hidden
+                    className={cn(
+                      "size-8",
+                      (hovered || score) >= value
+                        ? "fill-accent-yellow text-accent-yellow"
+                        : "text-hairline",
+                    )}
+                  />
+                </button>
+              ))}
+            </div>
+            <span className="caption text-body-text tabular-nums" aria-live="polite">
+              {score > 0 ? `${score} de 5` : ""}
+            </span>
+          </div>
         </div>
 
-        <Textarea
-          placeholder="Comentario (opcional)"
-          maxLength={1000}
-          value={comment}
-          onChange={(e) => setComment(e.target.value)}
-          className="min-h-24 rounded-[12px]"
-        />
+        <div className="grid gap-2">
+          <Label htmlFor={commentId}>
+            Comentario <span className="font-normal text-body-text">(opcional)</span>
+          </Label>
+          <Textarea
+            id={commentId}
+            maxLength={1000}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+          />
+        </div>
 
-        <Button
-          onClick={submit}
-          disabled={submitting}
-          className="h-12 w-full rounded-full text-base font-semibold"
-        >
-          {submitting ? "Enviando…" : "Enviar calificación"}
-        </Button>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline" disabled={submitting}>
+              Cancelar
+            </Button>
+          </DialogClose>
+          <Button onClick={submit} disabled={submitting}>
+            {submitting ? "Enviando…" : "Enviar calificación"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

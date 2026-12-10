@@ -32,7 +32,7 @@ const STATUS_UI: Record<string, { label: string; tone: Tone }> = {
   ASSIGNED: { label: "Viajero asignado", tone: "progress" },
   SOURCING: { label: "En preparación", tone: "progress" },
   IN_TRANSIT: { label: "En camino", tone: "progress" },
-  READY_FOR_DELIVERY: { label: "En poder de Bringo", tone: "progress" },
+  READY_FOR_DELIVERY: { label: "Listo para entrega", tone: "progress" },
   DELIVERED: { label: "Entregado", tone: "success" },
   COMPLETED: { label: "Completado", tone: "success" },
   DELIVERY_FAILED: { label: "Entrega fallida", tone: "danger" },
@@ -42,7 +42,7 @@ const STATUS_UI: Record<string, { label: string; tone: Tone }> = {
   // sub-flujo (nivel 2) — aparece como displayStatus durante SOURCING
   AWAITING_PURCHASE: { label: "Compra pendiente", tone: "progress" },
   PURCHASED: { label: "Producto comprado", tone: "progress" },
-  TRACKING_REGISTERED: { label: "Tracking registrado", tone: "progress" },
+  TRACKING_REGISTERED: { label: "Guía registrada", tone: "progress" },
   RECEIVED_BY_TRAVELER: { label: "En manos del viajero", tone: "progress" },
   HUB_RECEIVED_BY_BRINGO: { label: "Recibido en punto Bringo", tone: "progress" },
   DISPATCHED_TO_BUYER: { label: "Despachado al comprador", tone: "progress" },
@@ -72,7 +72,7 @@ export const HAPPY_PATH_STEPS = [
   { key: "PURCHASED", label: "Comprado" },
   { key: "RECEIVED_BY_TRAVELER", label: "Con el viajero" },
   { key: "IN_TRANSIT", label: "En camino" },
-  { key: "READY_FOR_DELIVERY", label: "Con Bringo" },
+  { key: "READY_FOR_DELIVERY", label: "Listo para entrega" },
   { key: "DELIVERED", label: "Entregado" },
   { key: "COMPLETED", label: "Completado" },
 ] as const;

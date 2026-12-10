@@ -54,18 +54,15 @@ const STATE_VISUALS: Record<string, { icon: LucideIcon; tone: Tone }> = {
   DISPATCHED_TO_BUYER: { icon: Truck, tone: "progress" },
 };
 
-const TONE_ACTIVE: Record<Tone, string> = {
-  neutral: "bg-ink text-background",
-  progress: "bg-primary text-primary-foreground",
-  success: "bg-semantic-up text-background",
-  danger: "bg-semantic-down text-background",
-};
-
-const TONE_RING: Record<Tone, string> = {
-  neutral: "ring-ink/15",
-  progress: "ring-primary/20",
-  success: "ring-semantic-up/20",
-  danger: "ring-semantic-down/20",
+/**
+ * Evento más reciente: tinte primario o fondo neutro. Los semánticos tiñen
+ * solo el icono, nunca el fondo (regla del design system).
+ */
+const TONE_LATEST: Record<Tone, string> = {
+  neutral: "bg-surface-strong text-ink",
+  progress: "bg-primary-soft text-primary",
+  success: "bg-surface-strong text-semantic-up",
+  danger: "bg-surface-strong text-semantic-down",
 };
 
 /** 'buyer:<id>' → etiqueta humana. */
@@ -86,7 +83,7 @@ function actorLabel(actor: string | null): string | null {
  */
 export function OrderTimeline({ entries }: { entries: TimelineEntry[] }) {
   if (entries.length === 0) {
-    return <p className="body-sm text-muted-foreground">Sin movimientos todavía.</p>;
+    return <p className="body-sm text-body-text">Sin movimientos registrados.</p>;
   }
 
   // más reciente primero, como un tracker de envíos
@@ -107,44 +104,48 @@ export function OrderTimeline({ entries }: { entries: TimelineEntry[] }) {
         return (
           <li key={`${entry.toState}-${entry.occurredAt}-${index}`} className="relative flex gap-4">
             {/* carril: icono + conector */}
-            <div className="flex flex-col items-center">
+            <div className="flex w-10 shrink-0 flex-col items-center">
               <span
+                aria-hidden
                 className={cn(
-                  "z-10 flex shrink-0 items-center justify-center rounded-full",
+                  "flex shrink-0 items-center justify-center",
                   isLatest
-                    ? cn("size-10 ring-4", TONE_ACTIVE[visual.tone], TONE_RING[visual.tone])
-                    : "size-8 border border-hairline bg-surface-soft text-body-text",
+                    ? cn("size-10 rounded-[12px]", TONE_LATEST[visual.tone])
+                    : "size-8 rounded-[10px] border border-hairline bg-background text-body-text",
                   isFulfillment && !isLatest && "size-7",
                 )}
               >
                 <Icon className={isLatest ? "size-5" : "size-4"} />
               </span>
-              {!isLast && <span className="w-px flex-1 bg-hairline" />}
+              {!isLast && <span aria-hidden className="my-1 w-px flex-1 bg-hairline" />}
             </div>
 
             {/* contenido */}
-            <div className={cn("min-w-0 pb-6", isLast && "pb-0")}>
-              <div className="flex flex-wrap items-baseline gap-x-2">
+            <div className={cn("min-w-0 flex-1 pb-6", isLast && "pb-0", !isLatest && "pt-1")}>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <p
                   className={cn(
-                    isLatest ? "title-md text-ink" : "title-sm text-ink",
-                    isFulfillment && !isLatest && "body-sm font-medium text-body-text",
+                    "text-ink",
+                    isLatest ? "title-sm" : "body-sm font-medium",
+                    isFulfillment && !isLatest && "text-body-text",
                   )}
                 >
                   {statusLabel(state)}
                 </p>
                 {isLatest && (
-                  <span className="caption-strong uppercase tracking-wide text-primary">
+                  <span className="inline-flex h-6 items-center rounded-full bg-primary-soft px-2.5 text-xs font-medium text-primary">
                     Estado actual
                   </span>
                 )}
               </div>
-              <p className="caption text-muted-foreground">
+              <p className="caption text-body-text">
                 {formatDistanceToNow(when, { addSuffix: true, locale: es })}
                 {actor && <> · {actor}</>}
               </p>
-              <p className="caption number-display !text-[12px] text-muted-soft">
-                {format(when, "d MMM yyyy, h:mm a", { locale: es })}
+              <p className="caption text-muted-foreground tabular-nums">
+                <time dateTime={entry.occurredAt}>
+                  {format(when, "d MMM yyyy, h:mm a", { locale: es })}
+                </time>
               </p>
             </div>
           </li>

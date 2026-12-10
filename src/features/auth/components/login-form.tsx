@@ -15,7 +15,9 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { ApiError } from "@/lib/api/types";
+import { safeNextPath } from "@/lib/safe-redirect";
 import { useAuth } from "../auth-provider";
 import { LoginFormValues, loginFormSchema } from "../schemas";
 
@@ -32,7 +34,7 @@ export function LoginForm() {
   async function onSubmit(values: LoginFormValues) {
     try {
       await login(values.email, values.password);
-      router.replace(searchParams.get("next") ?? "/onboarding");
+      router.replace(safeNextPath(searchParams.get("next"), "/onboarding"));
     } catch (error) {
       if (error instanceof ApiError) {
         // la UI programa contra error.code, nunca contra message
@@ -64,13 +66,7 @@ export function LoginForm() {
             <FormItem>
               <FormLabel>Correo electrónico</FormLabel>
               <FormControl>
-                <Input
-                  type="email"
-                  autoComplete="email"
-                  placeholder="tu@correo.com"
-                  className="h-12 rounded-[12px]"
-                  {...field}
-                />
+                <Input type="email" autoComplete="email" placeholder="nombre@correo.com" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -83,12 +79,7 @@ export function LoginForm() {
             <FormItem>
               <FormLabel>Contraseña</FormLabel>
               <FormControl>
-                <Input
-                  type="password"
-                  autoComplete="current-password"
-                  className="h-12 rounded-[12px]"
-                  {...field}
-                />
+                <PasswordInput autoComplete="current-password" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -99,17 +90,13 @@ export function LoginForm() {
             {form.formState.errors.root.message}
           </p>
         )}
-        <Button
-          type="submit"
-          disabled={form.formState.isSubmitting}
-          className="h-12 w-full rounded-full text-base font-semibold"
-        >
+        <Button type="submit" size="lg" disabled={form.formState.isSubmitting} className="w-full">
           {form.formState.isSubmitting ? "Entrando…" : "Iniciar sesión"}
         </Button>
-        <p className="body-sm text-body-text text-center">
-          ¿Aún no tienes cuenta?{" "}
-          <Link href="/registro" className="font-semibold text-primary">
-            Regístrate
+        <p className="body-sm text-center text-body-text">
+          ¿No tienes cuenta?{" "}
+          <Link href="/registro" className="font-semibold text-primary hover:underline">
+            Crear cuenta
           </Link>
         </p>
       </form>

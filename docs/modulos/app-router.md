@@ -122,8 +122,9 @@ porque depende del access token que vive en memoria del navegador.
 `API_URL`, una variable **solo de servidor** (la URL de la API vista desde el
 proceso de Next, p. ej. el nombre del servicio en Docker). `NEXT_PUBLIC_API_URL`
 queda como respaldo. Comprueba `res.ok`, registra el fallo con `console.error` en
-el servidor y, sin datos, muestra el bloque "Nuevas rutas" en lugar de romper.
-El copy de la landing se alineó con el modelo vigente (R-27).
+el servidor y, sin datos, muestra "Rutas no disponibles en este momento." en lugar de romper.
+El copy de la landing se alineó con el modelo vigente (R-27) y, el 2026-12-10, se
+reescribió con títulos funcionales (sin eslóganes) y pasos cortos por perfil.
 
 ## Metadatos y SEO
 
@@ -142,8 +143,10 @@ No hay `sitemap.ts`, ni `robots.ts`, ni Open Graph, ni datos estructurados.
 
 **Además:**
 
-- No hay `error.tsx` ni `not-found.tsx` en ningún grupo: un error no capturado
-  cae en la pantalla de error por defecto de Next.
+- Desde el 2026-12-10 hay `app/not-found.tsx` (404 global) y `app/error.tsx`
+  (error boundary global, con `unstable_retry` y `reset` como respaldo); los
+  grupos `(app)`, `(auth)` y `(admin)` no tienen los suyos, así que un error
+  sustituye también al shell.
 - No hay `loading.tsx`: cada página gestiona su propio skeleton.
 - Sin metadatos por página.
 - `next.config.ts` está prácticamente vacío: falta `images.remotePatterns` y
@@ -151,7 +154,8 @@ No hay `sitemap.ts`, ni `robots.ts`, ni Open Graph, ni datos estructurados.
 
 ## Pendientes
 
-- [ ] `error.tsx` y `not-found.tsx` por grupo de rutas
+- [x] *2026-12-10* `error.tsx` y `not-found.tsx` globales en `app/`
+- [ ] `error.tsx` y `not-found.tsx` por grupo de rutas (conservando el shell)
 - [ ] Metadatos por página en las públicas; Open Graph
 - [x] Ruta de verificación de identidad del viajero (`/verificacion`)
 - [x] Rutas de administración de KYC, blocklist, usuarios, riesgo de viajero y equipo

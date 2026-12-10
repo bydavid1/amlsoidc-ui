@@ -2,9 +2,11 @@
 
 import {
   Ban,
-  DollarSign,
   IdCard,
+  Landmark,
   LayoutDashboard,
+  LogOut,
+  Menu,
   PackageCheck,
   ShieldAlert,
   SlidersHorizontal,
@@ -15,8 +17,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ShieldIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
 import { RequireAuth } from "@/components/layout/require-auth";
 import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TEAM_ROLES } from "@/features/admin/roles";
 import { useAuth } from "@/features/auth/auth-provider";
 import { Role } from "@/features/auth/schemas";
@@ -25,18 +32,34 @@ import { cn } from "@/lib/utils";
 /** "ANY" = cualquier rol de equipo alcanza (hoy solo la home lo usa). */
 type NavRole = Role | "ANY";
 
-const NAV: { href: string; label: string; icon: typeof LayoutDashboard; role: NavRole }[] = [
-  { href: "/admin", label: "Inicio", icon: LayoutDashboard, role: "ANY" },
-  { href: "/admin/operacion", label: "Operación", icon: PackageCheck, role: "OPS_AGENT" },
-  { href: "/admin/dinero", label: "Dinero", icon: DollarSign, role: "ADMIN" },
-  { href: "/admin/payouts", label: "Payouts", icon: Wallet, role: "ADMIN" },
-  { href: "/admin/disputas", label: "Disputas", icon: ShieldAlert, role: "SOPORTE_DISPUTAS" },
-  { href: "/admin/kyc", label: "KYC", icon: IdCard, role: "RIESGO_LEGAL" },
-  { href: "/admin/blocklist", label: "Blocklist", icon: Ban, role: "RIESGO_LEGAL" },
-  { href: "/admin/usuarios", label: "Usuarios", icon: Users, role: "RIESGO_LEGAL" },
-  { href: "/admin/configuracion", label: "Configuración", icon: SlidersHorizontal, role: "ADMIN" },
-  { href: "/admin/curaduria", label: "Curaduría", icon: Sparkles, role: "ADMIN" },
-  { href: "/admin/equipo", label: "Equipo", icon: UserCog, role: "ADMIN" },
+/** Grupo visual de la barra lateral (solo presentación; no interviene en permisos). */
+type NavGroup = "general" | "operacion" | "riesgo" | "administracion";
+
+const NAV: {
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  role: NavRole;
+  group: NavGroup;
+}[] = [
+  { href: "/admin", label: "Inicio", icon: LayoutDashboard, role: "ANY", group: "general" },
+  { href: "/admin/operacion", label: "Pedidos", icon: PackageCheck, role: "OPS_AGENT", group: "operacion" },
+  { href: "/admin/dinero", label: "Finanzas", icon: Landmark, role: "ADMIN", group: "operacion" },
+  { href: "/admin/payouts", label: "Pagos y reembolsos", icon: Wallet, role: "ADMIN", group: "operacion" },
+  { href: "/admin/disputas", label: "Disputas", icon: ShieldAlert, role: "SOPORTE_DISPUTAS", group: "operacion" },
+  { href: "/admin/kyc", label: "Verificación KYC", icon: IdCard, role: "RIESGO_LEGAL", group: "riesgo" },
+  { href: "/admin/blocklist", label: "Documentos bloqueados", icon: Ban, role: "RIESGO_LEGAL", group: "riesgo" },
+  { href: "/admin/usuarios", label: "Usuarios", icon: Users, role: "RIESGO_LEGAL", group: "riesgo" },
+  { href: "/admin/configuracion", label: "Configuración", icon: SlidersHorizontal, role: "ADMIN", group: "administracion" },
+  { href: "/admin/curaduria", label: "Productos recomendados", icon: Sparkles, role: "ADMIN", group: "administracion" },
+  { href: "/admin/equipo", label: "Equipo", icon: UserCog, role: "ADMIN", group: "administracion" },
+];
+
+const NAV_GROUPS: { id: NavGroup; label: string | null }[] = [
+  { id: "general", label: null },
+  { id: "operacion", label: "Operación" },
+  { id: "riesgo", label: "Riesgo y cumplimiento" },
+  { id: "administracion", label: "Administración" },
 ];
 
 /**
@@ -58,25 +81,110 @@ function requiredRoleFor(pathname: string): NavRole {
   return match?.role ?? "ADMIN";
 }
 
+/** Entrada activa: la propia sección y sus rutas de detalle (Inicio solo en coincidencia exacta). */
+function isActiveHref(pathname: string, href: string): boolean {
+  if (href === "/admin") return pathname === "/admin";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+type NavItem = (typeof NAV)[number];
+
+function AdminBrand({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <Link
+      href="/admin"
+      onClick={onNavigate}
+      className="inline-flex items-baseline gap-2 rounded-full outline-none focus-visible:ring-4 focus-visible:ring-primary/20"
+    >
+      <span className="title-md font-bold text-primary">bringo</span>
+      <span className="body-sm font-medium text-body-text">Operación</span>
+    </Link>
+  );
+}
+
+function AdminNav({
+  items,
+  pathname,
+  onNavigate,
+  className,
+}: {
+  items: NavItem[];
+  pathname: string;
+  onNavigate?: () => void;
+  className?: string;
+}) {
+  return (
+    <nav aria-label="Secciones de la consola" className={cn("flex flex-col gap-5", className)}>
+      {NAV_GROUPS.map((group) => {
+        const groupItems = items.filter((item) => item.group === group.id);
+        if (groupItems.length === 0) return null;
+        return (
+          <div key={group.id} className="space-y-1">
+            {group.label && <p className="caption-strong px-4 pb-1 text-body-text">{group.label}</p>}
+            <ul className="space-y-0.5">
+              {groupItems.map((item) => {
+                const active = isActiveHref(pathname, item.href);
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={onNavigate}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex h-11 items-center gap-3 rounded-full px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-4 focus-visible:ring-primary/20 xl:h-10",
+                        active
+                          ? "bg-primary-soft text-primary"
+                          : "text-body-text hover:bg-surface-soft hover:text-ink",
+                      )}
+                    >
+                      <item.icon className="size-[18px] shrink-0" aria-hidden />
+                      <span className="truncate">{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+function AccountFooter({ email, onLogout }: { email?: string; onLogout: () => void }) {
+  return (
+    <div className="space-y-2 border-t border-hairline-soft pt-4">
+      {email && <p className="caption truncate px-4 text-body-text">{email}</p>}
+      <Button variant="ghost" size="sm" className="w-full justify-start text-body-text" onClick={onLogout}>
+        <LogOut aria-hidden /> Cerrar sesión
+      </Button>
+    </div>
+  );
+}
+
 /** Consola de operación de Bringo — un rol de equipo, cada sección gateada por el suyo (ADMIN ve todo). */
 function AdminShell({ children }: { children: React.ReactNode }) {
   const { user, hasRole, logout } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const isTeamMember = TEAM_ROLES.some(hasRole);
 
   if (!isTeamMember) {
     return (
-      <div className="mx-auto max-w-md space-y-4 px-6 py-24 text-center">
-        <h1 className="display-sm text-ink">Acceso restringido</h1>
-        <p className="body-md text-body-text">
-          Esta sección es solo para el equipo de Bringo.
-        </p>
-        <Button asChild variant="secondary" className="rounded-full">
-          <Link href="/comprar">Volver a la app</Link>
-        </Button>
-      </div>
+      <PageContainer size="narrow" className="py-16 sm:py-24">
+        <EmptyState
+          illustration={<ShieldIllustration />}
+          title="Acceso restringido"
+          description="La consola de operación requiere un rol de equipo."
+          action={
+            <Button asChild variant="secondary">
+              <Link href="/comprar">Ir a la aplicación</Link>
+            </Button>
+          }
+        />
+      </PageContainer>
     );
   }
 
@@ -87,58 +195,67 @@ function AdminShell({ children }: { children: React.ReactNode }) {
   const canAccessSection =
     requiredRole === "ANY" || hasRole("ADMIN") || hasRole(requiredRole);
 
+  async function handleLogout() {
+    await logout();
+    router.replace("/login");
+  }
+
   return (
-    <div className="flex min-h-screen bg-surface-soft">
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-hairline bg-background p-5 sm:flex">
-        <Link href="/admin" className="title-md mb-8 font-bold text-primary">
-          bringo <span className="caption-strong uppercase text-ink">ops</span>
-        </Link>
-        <nav className="flex flex-1 flex-col gap-1">
-          {visibleNav.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex items-center gap-3 rounded-full px-4 py-2.5 text-sm font-medium transition-colors",
-                pathname === item.href
-                  ? "bg-primary text-primary-foreground"
-                  : "text-body-text hover:bg-surface-strong hover:text-ink",
-              )}
-            >
-              <item.icon className="size-4" /> {item.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="space-y-2 border-t border-hairline-soft pt-4">
-          <p className="caption truncate text-muted-foreground">{user?.email}</p>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="rounded-full text-body-text"
-            onClick={async () => {
-              await logout();
-              router.replace("/login");
-            }}
-          >
-            Cerrar sesión
-          </Button>
+    <div className="flex min-h-screen flex-col bg-background xl:flex-row">
+      {/* Escritorio: barra lateral fija */}
+      <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 flex-col gap-8 overflow-y-auto border-r border-hairline bg-background px-3 py-6 xl:flex">
+        <div className="px-4">
+          <AdminBrand />
         </div>
+        <AdminNav items={visibleNav} pathname={pathname} className="flex-1" />
+        <AccountFooter email={user?.email} onLogout={handleLogout} />
       </aside>
-      <main className="flex-1 overflow-x-hidden px-6 py-10 sm:px-10">
+
+      {/* Móvil, tableta y portátil estrecho: barra superior con menú lateral */}
+      <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-hairline bg-background/95 px-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 xl:hidden">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Abrir menú"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(true)}
+        >
+          <Menu />
+        </Button>
+        <AdminBrand />
+      </header>
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="left" aria-describedby={undefined} className="gap-6 overflow-y-auto px-3 pt-5">
+          <SheetTitle className="sr-only">Menú de la consola</SheetTitle>
+          <div className="px-4 pr-12">
+            <AdminBrand onNavigate={() => setMenuOpen(false)} />
+          </div>
+          <AdminNav
+            items={visibleNav}
+            pathname={pathname}
+            onNavigate={() => setMenuOpen(false)}
+            className="flex-1"
+          />
+          <AccountFooter email={user?.email} onLogout={handleLogout} />
+        </SheetContent>
+      </Sheet>
+
+      <main className="min-w-0 flex-1">
         {canAccessSection ? (
           children
         ) : (
-          <div className="mx-auto max-w-md space-y-4 py-24 text-center">
-            <h1 className="display-sm text-ink">Acceso restringido</h1>
-            <p className="body-md text-body-text">Secciones disponibles para tu rol:</p>
-            <div className="flex flex-wrap justify-center gap-2">
-              {visibleNav.map((item) => (
-                <Button key={item.href} asChild variant="secondary" size="sm" className="rounded-full">
+          <PageContainer size="narrow" className="py-16 sm:py-24">
+            <EmptyState
+              illustration={<ShieldIllustration />}
+              title="Acceso restringido"
+              description="Tu rol no tiene acceso a esta sección. Secciones disponibles:"
+              action={visibleNav.map((item) => (
+                <Button key={item.href} asChild variant="secondary" size="sm">
                   <Link href={item.href}>{item.label}</Link>
                 </Button>
               ))}
-            </div>
-          </div>
+            />
+          </PageContainer>
         )}
       </main>
     </div>

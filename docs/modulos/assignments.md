@@ -15,7 +15,9 @@ Ficheros: `src/features/assignments/**`,
 | `api.ts` | `listAvailableOrders`, `claim`, `listMine`, `markReceived`, `markInTransit`, `setReceivingAddress`, `confirmPurchase` (Flujo A), `confirmDirectDelivery` (Flujos A/B), `travelerNextAction` |
 | `hooks.ts` | `useAvailableOrders`, `useClaimOrder`, `useMyAssignments`, y hooks de acción (`useMarkReceived`, `useMarkInTransit`, `useConfirmPurchase`, `useConfirmDirectDelivery`, `useSetReceivingAddress`) |
 | `components/available-orders.tsx` | Descubrimiento y reclamo |
-| `components/assignment-board.tsx` | Encargos en curso del viajero |
+| `components/assignment-board.tsx` | Encargos en curso del viajero (`EngagementCard`: progreso del flujo y siguiente paso) |
+| `components/traveler-steps.ts` (+ `.test.ts`) | Pasos del encargo vistos por el viajero; reutiliza `FLOW_STEPS`/`flowStepIndex` y solo cambia el texto |
+| `components/traveler-stepper.tsx`, `size-icon.ts` | Barra de progreso por pasos e icono por `sizeCategory` |
 
 ## Endpoints que consume
 
@@ -71,8 +73,10 @@ constante sin pausa en segundo plano (→ FE-E9).
 ## Lo que muestra el board del viajero
 
 Para cada encargo reclamado: producto, tamaño, **su pago** (`travelerReward`,
-nunca la comisión), ciudad de destino, estado del pedido y del sub-flujo, señal de
-pedido pagado, y la dirección de recepción registrada. El diálogo de dirección
+nunca la comisión), estado del pedido y del sub-flujo, señal de pedido pagado, la
+dirección de recepción registrada, el **progreso por pasos de su flujo** (A, B o C)
+y un panel con el siguiente paso: «Acción requerida» con su botón, o «En espera»
+cuando le toca actuar a otra parte (`travelerNextAction`). El diálogo de dirección
 indica que solo la ve Operaciones; el comprador no tiene acceso a ella (R-30).
 
 Muestra también `NEXT_PUBLIC_HUB_ADDRESS` cuando está definida: la dirección del
@@ -107,7 +111,7 @@ permanente a la misma pantalla.
   tiene que cancelar el viaje entero (que arrastra todos los demás encargos).
 - No hay acciones del viajero centralizadas equivalentes a `buyerActions`: cada
   componente decide qué botón mostrar por su cuenta.
-- Sin pruebas de componentes.
+- Sin pruebas de componentes; `traveler-steps.test.ts` fija los pasos de cada flujo.
 
 ## Pendientes
 

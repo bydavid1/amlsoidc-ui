@@ -1,22 +1,48 @@
 "use client";
 
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
-import { ArrowLeft, ExternalLink, Star, UserRound } from "lucide-react";
+import {
+  ArrowRight,
+  CircleCheck,
+  ExternalLink,
+  Flag,
+  History,
+  ListChecks,
+  ReceiptText,
+  Star,
+  UserRound,
+  XCircle,
+} from "lucide-react";
 import Link from "next/link";
+import { DetailItem, DetailList } from "@/components/data/detail-list";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { IconTile } from "@/components/feedback/icon-tile";
+import { SearchIllustration } from "@/components/illustrations/spot";
+import { PageHeader } from "@/components/layout/page-header";
 import { SupportButton } from "@/components/layout/support-button";
 import { OrderStatusBadge } from "@/components/status/order-status-badge";
 import { OrderTimeline } from "@/components/status/order-timeline";
 import { StatusStepper } from "@/components/status/status-stepper";
 import { buyerActions, OrderStatus } from "@/components/status/order-status";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useCities, useCorridors } from "@/features/geography/api";
 import { ReportIssueDialog } from "@/features/incidents/report-issue-dialog";
 import { PaymentCard } from "@/features/payments/components/payment-card";
 import { RatingDialog } from "@/features/ratings/rating-dialog";
+import { ApiError } from "@/lib/api/types";
+import { formatDay } from "@/lib/dates";
 import { useCancelOrder, useConfirmDelivery, useOrder } from "../hooks";
+import { CancelOrderDialog } from "./cancel-order-dialog";
+import {
+  formatLongDate,
+  formatMoney,
+  LONG_DATE_PATTERN,
+  formatShortDate,
+  sizeLabel,
+  storeHost,
+} from "./order-format";
+import { SizeIcon } from "./size-icon";
 
 const ACTIVE_STATUSES = new Set([
   "PENDING_ASSIGNMENT",
@@ -26,28 +52,85 @@ const ACTIVE_STATUSES = new Set([
   "READY_FOR_DELIVERY",
 ]);
 
+/** Card de sección del detalle: icono, título y contenido. */
+function DetailCard({
+  title,
+  icon,
+  aside,
+  children,
+}: {
+  title: string;
+  icon: React.ComponentProps<typeof IconTile>["icon"];
+  aside?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-[24px] border border-hairline bg-card p-5 sm:p-6">
+      <div className="mb-4 flex items-center gap-3">
+        <IconTile icon={icon} size="sm" />
+        <h2 className="title-md text-ink">{title}</h2>
+        {aside && <div className="ml-auto">{aside}</div>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function OrderDetailSkeleton() {
+  return (
+    <div aria-busy aria-label="Cargando pedido" className="space-y-8">
+      <div className="space-y-3">
+        <Skeleton className="h-5 w-24" />
+        <Skeleton className="h-8 w-3/4 max-w-md" />
+        <Skeleton className="h-7 w-40 rounded-full" />
+      </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="space-y-6 lg:col-start-2 lg:row-start-1">
+          <Skeleton className="h-48 w-full rounded-[24px]" />
+          <Skeleton className="h-72 w-full rounded-[24px]" />
+        </div>
+        <div className="space-y-6 lg:col-start-1 lg:row-start-1">
+          <Skeleton className="h-80 w-full rounded-[24px]" />
+          <Skeleton className="h-40 w-full rounded-[24px]" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function OrderDetail({ orderId }: { orderId: string }) {
   const query = useOrder(orderId, { poll: true });
   const confirmDelivery = useConfirmDelivery();
   const cancelOrder = useCancelOrder();
+  // Solo para mostrar nombres de ruta y ciudad (catálogos públicos, en caché).
+  const corridors = useCorridors();
+  const cities = useCities(query.data?.destinationCountryId ?? null);
 
-  if (query.isLoading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-72 rounded-full" />
-        <Skeleton className="h-32 w-full rounded-[24px]" />
-        <Skeleton className="h-64 w-full rounded-[24px]" />
-      </div>
-    );
-  }
+  if (query.isLoading) return <OrderDetailSkeleton />;
 
   if (query.isError || !query.data) {
+    const notFound =
+      !query.isError || (query.error instanceof ApiError && query.error.status === 404);
     return (
-      <div className="space-y-4 py-12 text-center">
-        <p className="body-md text-semantic-down">Pedido no encontrado.</p>
-        <Button asChild variant="secondary" className="rounded-full">
-          <Link href="/comprar">Volver a pedidos</Link>
-        </Button>
+      <div className="space-y-8">
+        <PageHeader back={{ href: "/comprar", label: "Pedidos" }} title="Pedido" />
+        {notFound ? (
+          <EmptyState
+            illustration={<SearchIllustration />}
+            title="Pedido no encontrado"
+            description="El pedido no existe o no pertenece a tu cuenta."
+            action={
+              <Button asChild>
+                <Link href="/comprar">Ver pedidos</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <ErrorState
+            title="No se pudo cargar el pedido"
+            onRetry={() => void query.refetch()}
+          />
+        )}
       </div>
     );
   }
@@ -56,185 +139,200 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   const status = order.status as OrderStatus;
   const busy = confirmDelivery.isPending || cancelOrder.isPending;
 
+  const canConfirmDelivery = buyerActions.canConfirmDelivery(status);
+  const canRate = buyerActions.canRate(status);
+  const canCancel = buyerActions.canCancel(status, order.fulfillmentStatus);
+  const canReportIssue = buyerActions.canReportIssue(status);
+  const hasActions = canConfirmDelivery || canRate || canCancel || canReportIssue;
+
+  const corridor = corridors.data?.find(
+    (c) => c.origin.id === order.originCountryId && c.destination.id === order.destinationCountryId,
+  );
+  const city = cities.data?.find((c) => c.id === order.destinationCityId);
+  const host = storeHost(order.productUrl);
+  const currency = order.estimatedPriceCurrency;
+
   return (
     <div className="space-y-8">
-      <div className="space-y-4">
-        <Link
-          href="/comprar"
-          className="inline-flex items-center gap-1 body-sm font-medium text-body-text hover:text-ink"
-        >
-          <ArrowLeft className="size-4" /> Mis pedidos
-        </Link>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="display-sm text-ink">{order.productName}</h1>
-          <OrderStatusBadge status={order.displayStatus} />
-        </div>
-        {ACTIVE_STATUSES.has(status) && (
-          <p className="caption text-muted-foreground">
-            Actualización automática cada 30 segundos.
-          </p>
-        )}
-      </div>
+      <PageHeader
+        back={{ href: "/comprar", label: "Pedidos" }}
+        title={order.productName}
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <OrderStatusBadge status={order.displayStatus} />
+            <span className="body-sm">Creado el {formatShortDate(order.createdAt)}</span>
+          </span>
+        }
+      />
 
-      {/* progreso del flujo feliz */}
-      <Card className="rounded-[24px] border-hairline shadow-none">
-        <CardContent className="p-8">
-          <StatusStepper status={status} fulfillmentStatus={order.fulfillmentStatus} />
-        </CardContent>
-      </Card>
-
-      <PaymentCard orderId={order.id} orderStatus={status} />
-
-      {/* viajero asignado: datos públicos y reputación, SIN contacto */}
-      {order.traveler && (
-        <Card className="rounded-[24px] border-primary/25 bg-primary/5 shadow-none">
-          <CardContent className="flex flex-wrap items-center justify-between gap-4 px-8 py-6">
-            <div className="flex items-center gap-4">
-              <span className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                <UserRound className="size-6" />
-              </span>
-              <div>
-                <p className="title-md text-ink">
-                  Viajero asignado: {order.traveler.firstName ?? "sin nombre registrado"}
-                </p>
-                <p className="body-sm text-body-text">
-                  <Star className="mr-1 inline size-3.5 fill-accent-yellow text-accent-yellow" />
-                  <span className="number-display !text-[14px]">
-                    {order.traveler.reputationCount > 0
-                      ? order.traveler.reputationScore.toFixed(1)
-                      : "Nuevo"}
-                  </span>
-                  {order.traveler.reputationCount > 0 && (
-                    <> · {order.traveler.reputationCount} entregas calificadas</>
-                  )}
-                </p>
-              </div>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+        {/* Estado y acciones: primero en móvil, columna derecha en escritorio */}
+        <div className="space-y-6 lg:col-start-2 lg:row-start-1">
+          <section
+            aria-labelledby="order-summary-title"
+            className="space-y-5 rounded-[24px] border border-hairline bg-card p-5 sm:p-6"
+          >
+            <div className="space-y-1">
+              <h2 id="order-summary-title" className="body-sm text-body-text">
+                Total estimado
+              </h2>
+              <p className="number-display text-3xl text-ink">
+                {formatMoney(order.estimatedTotalAmount, currency)}{" "}
+                <span className="text-base text-body-text">{currency}</span>
+              </p>
+              <p className="caption text-body-text">Producto y servicio incluidos.</p>
             </div>
-            <SupportButton context={`mi pedido ${order.productName}`} />
-          </CardContent>
-        </Card>
-      )}
 
-      {/* acciones disponibles SEGÚN el estado real (la máquina vive en el backend) */}
-      <div className="flex flex-wrap gap-3">
-        {buyerActions.canConfirmDelivery(status) && (
-          <Button
-            className="h-12 rounded-full px-6 font-semibold"
-            disabled={busy}
-            onClick={() => confirmDelivery.mutate(order.id)}
-          >
-            Confirmar recepción
-          </Button>
-        )}
-        {buyerActions.canRate(status) && (
-          <RatingDialog
-            orderId={order.id}
-            title="Calificar pedido"
-            trigger={
-              <Button className="h-12 rounded-full px-6 font-semibold">
-                Calificar pedido
-              </Button>
-            }
-          />
-        )}
-        {buyerActions.canCancel(status, order.fulfillmentStatus) && (
-          <Button
-            variant="secondary"
-            className="h-12 rounded-full px-6 font-semibold text-semantic-down"
-            disabled={busy}
-            onClick={() => {
-              if (window.confirm("¿Cancelar este pedido?")) {
-                cancelOrder.mutate(order.id);
-              }
-            }}
-          >
-            Cancelar pedido
-          </Button>
-        )}
-        {buyerActions.canReportIssue(status) && (
-          <ReportIssueDialog
-            orderId={order.id}
-            trigger={
-              <Button
-                variant="ghost"
-                className="h-12 rounded-full px-6 font-semibold text-body-text"
-                disabled={busy}
-              >
-                Reportar un problema
-              </Button>
-            }
-          />
-        )}
-      </div>
+            <PaymentCard orderId={order.id} orderStatus={status} />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* datos del pedido */}
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="space-y-4 p-8">
-            <h2 className="title-md text-ink">Detalles</h2>
-            <Separator className="bg-hairline-soft" />
-            <dl className="space-y-3">
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Precio del producto</dt>
-                <dd className="number-display text-ink">
-                  ${order.estimatedPriceAmount.toFixed(2)} {order.estimatedPriceCurrency}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Total aproximado (con servicio)</dt>
-                <dd className="number-display text-primary">
-                  ${order.estimatedTotalAmount.toFixed(2)} {order.estimatedPriceCurrency}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Tamaño</dt>
-                <dd className="body-sm font-semibold text-ink">
-                  {order.sizeCategory === "SMALL"
-                    ? "Pequeño"
-                    : order.sizeCategory === "MEDIUM"
-                      ? "Mediano"
-                      : "Grande"}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Creado</dt>
-                <dd className="number-display !text-[14px] text-ink">
-                  {format(new Date(order.createdAt), "d 'de' MMMM yyyy", { locale: es })}
-                </dd>
-              </div>
-              {order.neededBy && (
-                <div className="flex items-baseline justify-between gap-4">
-                  <dt className="body-sm text-body-text">Fecha límite</dt>
-                  <dd className="number-display !text-[14px] text-ink">
-                    {format(new Date(order.neededBy), "d 'de' MMMM yyyy", { locale: es })}
-                  </dd>
-                </div>
-              )}
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Producto</dt>
-                <dd>
-                  <a
-                    href={order.productUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 body-sm font-semibold text-primary"
+            {/* acciones disponibles SEGÚN el estado real (la máquina vive en el backend) */}
+            {hasActions && (
+              <div className="space-y-3 border-t border-hairline-soft pt-5">
+                {canConfirmDelivery && (
+                  <Button
+                    size="lg"
+                    className="w-full"
+                    disabled={busy}
+                    onClick={() => confirmDelivery.mutate(order.id)}
                   >
-                    Ver en la tienda <ExternalLink className="size-3.5" />
-                  </a>
-                </dd>
+                    <CircleCheck aria-hidden />
+                    {confirmDelivery.isPending ? "Confirmando…" : "Confirmar entrega"}
+                  </Button>
+                )}
+                {canRate && (
+                  <RatingDialog
+                    orderId={order.id}
+                    title="Calificar pedido"
+                    trigger={
+                      <Button size="lg" className="w-full">
+                        <Star aria-hidden /> Calificar pedido
+                      </Button>
+                    }
+                  />
+                )}
+                {canReportIssue && (
+                  <ReportIssueDialog
+                    orderId={order.id}
+                    trigger={
+                      <Button variant="outline" className="w-full" disabled={busy}>
+                        <Flag aria-hidden /> Reportar un problema
+                      </Button>
+                    }
+                  />
+                )}
+                {canCancel && (
+                  <CancelOrderDialog
+                    pending={cancelOrder.isPending}
+                    onConfirm={(done) => cancelOrder.mutate(order.id, { onSettled: done })}
+                    trigger={
+                      <Button
+                        variant="ghost"
+                        className="w-full text-semantic-down hover:text-semantic-down"
+                        disabled={busy}
+                      >
+                        <XCircle aria-hidden /> Cancelar pedido
+                      </Button>
+                    }
+                  />
+                )}
               </div>
-            </dl>
-          </CardContent>
-        </Card>
+            )}
+          </section>
 
-        {/* timeline de dos niveles */}
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="space-y-4 p-8">
-            <h2 className="title-md text-ink">Historial</h2>
-            <Separator className="bg-hairline-soft" />
+          <DetailCard
+            title="Estado"
+            icon={ListChecks}
+            aside={
+              ACTIVE_STATUSES.has(status) ? (
+                <span className="caption text-body-text">Se actualiza cada 30 s</span>
+              ) : undefined
+            }
+          >
+            <StatusStepper
+              status={status}
+              fulfillmentStatus={order.fulfillmentStatus}
+              orientation="vertical"
+            />
+          </DetailCard>
+
+          {/* viajero asignado: datos públicos y reputación, SIN contacto */}
+          {order.traveler && (
+            <section className="space-y-4 rounded-[24px] border border-hairline bg-card p-5 sm:p-6">
+              <div className="flex items-center gap-3">
+                <IconTile icon={UserRound} />
+                <div className="min-w-0">
+                  <p className="caption text-body-text">Viajero asignado</p>
+                  <p className="title-sm text-ink">
+                    {order.traveler.firstName ?? "Sin nombre registrado"}
+                  </p>
+                  <p className="flex items-center gap-1.5 caption text-body-text">
+                    <Star aria-hidden className="size-3.5 fill-accent-yellow text-accent-yellow" />
+                    {order.traveler.reputationCount > 0 ? (
+                      <>
+                        <span className="number-display text-[13px] text-ink">
+                          {order.traveler.reputationScore.toFixed(1)}
+                        </span>
+                        <span>· {order.traveler.reputationCount} entregas calificadas</span>
+                      </>
+                    ) : (
+                      <span>Sin calificaciones</span>
+                    )}
+                  </p>
+                </div>
+              </div>
+              <SupportButton context={`mi pedido ${order.productName}`} className="w-full" />
+            </section>
+          )}
+        </div>
+
+        {/* Datos del pedido e historial */}
+        <div className="space-y-6 lg:col-start-1 lg:row-start-1">
+          <DetailCard title="Datos del pedido" icon={ReceiptText}>
+            <DetailList className="-my-3">
+              <DetailItem label="Tienda">
+                <a
+                  href={order.productUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-medium break-all text-primary hover:underline"
+                >
+                  {host ?? "Ver en la tienda"}
+                  <ExternalLink aria-hidden className="size-3.5 shrink-0" />
+                  <span className="sr-only">(se abre en una pestaña nueva)</span>
+                </a>
+              </DetailItem>
+              <DetailItem label="Precio del producto">
+                <span className="number-display text-sm text-ink">
+                  {formatMoney(order.estimatedPriceAmount, currency)} {currency}
+                </span>
+              </DetailItem>
+              <DetailItem label="Tamaño">
+                <span className="inline-flex items-center gap-2">
+                  <SizeIcon size={order.sizeCategory} className="size-4 text-body-text" />
+                  {sizeLabel(order.sizeCategory)}
+                </span>
+              </DetailItem>
+              {corridor && (
+                <DetailItem label="Ruta">
+                  <span className="inline-flex flex-wrap items-center gap-x-2">
+                    {corridor.origin.name}
+                    <ArrowRight aria-label="hacia" className="size-3.5 text-body-text" />
+                    {corridor.destination.name}
+                  </span>
+                </DetailItem>
+              )}
+              {city && <DetailItem label="Ciudad de entrega">{city.name}</DetailItem>}
+              <DetailItem label="Fecha de creación">{formatLongDate(order.createdAt)}</DetailItem>
+              <DetailItem label="Fecha límite">
+                {order.neededBy ? formatDay(order.neededBy, LONG_DATE_PATTERN) : "Sin fecha límite"}
+              </DetailItem>
+            </DetailList>
+          </DetailCard>
+
+          <DetailCard title="Historial" icon={History}>
             <OrderTimeline entries={order.timeline} />
-          </CardContent>
-        </Card>
+          </DetailCard>
+        </div>
       </div>
     </div>
   );

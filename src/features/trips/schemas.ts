@@ -18,11 +18,11 @@ export type TripListRow = z.infer<typeof tripListRowSchema>;
 
 /** Formulario de creación — mismas reglas que CreateTripDto del backend. */
 export const createTripFormSchema = z.object({
-  corridorKey: z.string().min(1, "Elige desde dónde viajas"),
+  corridorKey: z.string().min(1, "Selecciona el país de origen"),
   destinationCityId: z.string().optional(),
   arrivalDate: z
     .string()
-    .min(1, "Indica cuándo llegas")
+    .min(1, "Indica la fecha de llegada")
     .refine((value) => new Date(value).getTime() > Date.now(), {
       message: "La fecha de llegada debe ser futura",
     }),

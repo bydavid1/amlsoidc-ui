@@ -1,67 +1,91 @@
 "use client";
 
+import { CircleAlert, IdCard, LogOut } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { DetailItem, DetailList } from "@/components/data/detail-list";
+import { FormActions, FormSection } from "@/components/layout/form-section";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { teamRoleLabel } from "@/features/admin/roles";
 import { useAuth } from "@/features/auth/auth-provider";
 import { ProfileForm } from "@/features/auth/components/profile-form";
+import type { Role } from "@/features/auth/schemas";
+
+function roleLabel(role: Role): string {
+  if (role === "BUYER") return "Comprador";
+  if (role === "TRAVELER") return "Viajero";
+  return teamRoleLabel(role);
+}
 
 export default function AccountPage() {
-  const { user } = useAuth();
+  const { user, hasRole, logout } = useAuth();
+  const router = useRouter();
+  const missingProfile = !hasRole("BUYER") || !hasRole("TRAVELER");
+
+  async function handleLogout() {
+    await logout();
+    router.replace("/login");
+  }
 
   return (
-    <div className="mx-auto max-w-[720px] space-y-6 px-6 py-12">
-      <h1 className="display-sm text-ink">Mi cuenta</h1>
+    <PageContainer size="narrow">
+      <PageHeader title="Mi cuenta" />
 
       {user && !user.hasCompleteProfile && (
-        <div className="rounded-[16px] border border-primary/30 bg-primary/5 px-5 py-4">
-          <p className="body-md font-semibold text-ink">Completa tu perfil para operar</p>
-          <p className="body-sm text-body-text">
-            Necesitamos tu nombre y teléfono para coordinar tus pedidos y viajes.
-          </p>
-        </div>
+        <Alert variant="info">
+          <CircleAlert aria-hidden />
+          <AlertTitle>Perfil incompleto</AlertTitle>
+          <AlertDescription>
+            Nombre y teléfono son obligatorios para crear pedidos y publicar viajes.
+          </AlertDescription>
+        </Alert>
       )}
 
-      <Card className="rounded-[24px] border-hairline shadow-none">
-        <CardContent className="p-8">
-          <h2 className="title-md mb-5 text-ink">Perfil</h2>
-          <ProfileForm />
-        </CardContent>
-      </Card>
+      <ProfileForm />
 
-      <Card className="rounded-[24px] border-hairline shadow-none">
-        <CardContent className="space-y-4 p-8">
-          <div className="flex items-baseline justify-between border-b border-hairline-soft pb-3">
-            <span className="body-sm text-body-text">Correo</span>
-            <span className="title-sm text-ink">{user?.email}</span>
-          </div>
-          <div className="flex items-baseline justify-between border-b border-hairline-soft pb-3">
-            <span className="body-sm text-body-text">Perfiles activos</span>
-            <span className="flex gap-2">
+      <FormSection title="Información de la cuenta" icon={IdCard}>
+        <DetailList className="-my-3 sm:col-span-2">
+          <DetailItem label="Correo electrónico">{user?.email}</DetailItem>
+          <DetailItem label="Perfiles">
+            <div className="flex flex-wrap items-center gap-2">
               {user?.roles.length ? (
                 user.roles.map((role) => (
-                  <Badge key={role} className="rounded-full bg-surface-strong text-ink caption-strong">
-                    {role === "BUYER" ? "Comprador" : role === "TRAVELER" ? "Viajero" : role}
+                  <Badge key={role} variant="secondary">
+                    {roleLabel(role)}
                   </Badge>
                 ))
               ) : (
-                <span className="body-sm text-muted-foreground">Ninguno todavía</span>
+                <span className="text-body-text">Sin perfiles activos</span>
               )}
-            </span>
-          </div>
-          <div className="flex items-baseline justify-between">
-            <span className="body-sm text-body-text">Estado</span>
+              {missingProfile && (
+                <Button asChild variant="link" className="px-0 sm:h-auto">
+                  <Link href="/onboarding">Activar perfil</Link>
+                </Button>
+              )}
+            </div>
+          </DetailItem>
+          <DetailItem label="Estado de la cuenta">
             <span
               className={
                 user?.status === "ACTIVE"
-                  ? "title-sm text-semantic-up"
-                  : "title-sm text-semantic-down"
+                  ? "font-medium text-semantic-up"
+                  : "font-medium text-semantic-down"
               }
             >
               {user?.status === "ACTIVE" ? "Activa" : "Suspendida"}
             </span>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+          </DetailItem>
+        </DetailList>
+        <FormActions className="border-t border-hairline-soft pt-5 sm:col-span-2">
+          <Button variant="outline" onClick={handleLogout}>
+            <LogOut aria-hidden /> Cerrar sesión
+          </Button>
+        </FormActions>
+      </FormSection>
+    </PageContainer>
   );
 }

@@ -1,4 +1,5 @@
 import { AdminModerationSummary, AdminOrdersSummary } from "@/features/admin/api";
+import { flowCode, flowName } from "@/features/admin/components/admin-format";
 import { Role } from "@/features/auth/schemas";
 
 /**
@@ -10,21 +11,18 @@ import { Role } from "@/features/auth/schemas";
 export interface DashboardCard {
   id: string;
   label: string;
+  /** Nota bajo la cifra (solo presentación). */
+  hint?: string;
   value: number;
   href: string;
   requiredRole: Role;
 }
 
-const FLOW_LABELS: Record<string, string> = {
-  TRAVELER_PURCHASES_PRODUCT: "Flujo A",
-  BRINGO_PURCHASES_DIRECT_DELIVERY: "Flujo B",
-  BRINGO_PURCHASES_HUB_DELIVERY: "Flujo C",
-};
-
 export function ordersCards(summary: AdminOrdersSummary): DashboardCard[] {
   const flowCards: DashboardCard[] = summary.byFlow.map((f) => ({
     id: `orders-flow-${f.flowType}`,
-    label: `${FLOW_LABELS[f.flowType] ?? f.flowType} — órdenes`,
+    label: `Pedidos en flujo ${flowCode(f.flowType)}`,
+    hint: flowName(f.flowType),
     value: f.count,
     href: "/admin/operacion",
     requiredRole: "OPS_AGENT",
@@ -34,7 +32,7 @@ export function ordersCards(summary: AdminOrdersSummary): DashboardCard[] {
     ...flowCards,
     {
       id: "orders-pending-action",
-      label: "Con acción pendiente",
+      label: "Pedidos con acción pendiente",
       value: summary.pendingActionCount,
       href: "/admin/operacion",
       requiredRole: "OPS_AGENT",
@@ -46,7 +44,7 @@ export function moderationCards(summary: AdminModerationSummary): DashboardCard[
   return [
     {
       id: "kyc-pending",
-      label: "Casos pendientes de KYC",
+      label: "Expedientes KYC pendientes",
       value: summary.kycPendingCount,
       href: "/admin/kyc",
       requiredRole: "RIESGO_LEGAL",

@@ -1,20 +1,26 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ordersApi } from "@/features/orders/api";
 import { ApiError } from "@/lib/api/types";
+
+const MIN_LENGTH = 10;
+const MAX_LENGTH = 2000;
 
 /** Abre una disputa: el pedido pasa a DISPUTED y lo revisa el equipo de Bringo. */
 export function ReportIssueDialog({
@@ -25,13 +31,14 @@ export function ReportIssueDialog({
   trigger: React.ReactNode;
 }) {
   const queryClient = useQueryClient();
+  const fieldId = useId();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   async function submit() {
-    if (reason.trim().length < 10) {
-      toast.error("La descripción requiere al menos 10 caracteres.");
+    if (reason.trim().length < MIN_LENGTH) {
+      toast.error(`La descripción requiere al menos ${MIN_LENGTH} caracteres.`);
       return;
     }
     setSubmitting(true);
@@ -51,7 +58,7 @@ export function ReportIssueDialog({
         toast.error("El pedido no admite disputas en su estado actual.");
         return;
       }
-      toast.error("No se pudo enviar el reporte.");
+      toast.error("No se pudo enviar el reporte. Inténtalo de nuevo.");
     } finally {
       setSubmitting(false);
     }
@@ -60,28 +67,40 @@ export function ReportIssueDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent className="rounded-[24px] sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="title-lg text-ink">Reportar un problema</DialogTitle>
-          <DialogDescription className="body-md text-body-text">
-            El pedido se detiene y queda en disputa hasta que Operaciones lo resuelva.
+          <DialogTitle>Reportar un problema</DialogTitle>
+          <DialogDescription>
+            El pedido queda en disputa hasta que Operaciones lo resuelva.
           </DialogDescription>
         </DialogHeader>
-        <Textarea
-          placeholder="Descripción del problema (mínimo 10 caracteres)"
-          maxLength={2000}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          className="min-h-28 rounded-[12px]"
-        />
-        <Button
-          onClick={submit}
-          disabled={submitting}
-          variant="secondary"
-          className="h-12 w-full rounded-full text-base font-semibold text-semantic-down"
-        >
-          {submitting ? "Enviando…" : "Enviar reporte"}
-        </Button>
+        <div className="grid gap-2">
+          <Label htmlFor={fieldId}>Descripción del problema</Label>
+          <Textarea
+            id={fieldId}
+            aria-describedby={`${fieldId}-hint`}
+            placeholder="Ejemplo: el producto llegó dañado."
+            maxLength={MAX_LENGTH}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <p id={`${fieldId}-hint`} className="flex justify-between gap-3 caption text-muted-foreground">
+            <span>Mínimo {MIN_LENGTH} caracteres.</span>
+            <span className="tabular-nums">
+              {reason.length}/{MAX_LENGTH}
+            </span>
+          </p>
+        </div>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline" disabled={submitting}>
+              Cancelar
+            </Button>
+          </DialogClose>
+          <Button variant="destructive" onClick={submit} disabled={submitting}>
+            {submitting ? "Enviando…" : "Enviar reporte"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -1,14 +1,16 @@
 "use client";
 
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
-import { Package, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ListCard, ListRow } from "@/components/data/list-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { IconTile } from "@/components/feedback/icon-tile";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { PackageIllustration, SearchIllustration } from "@/components/illustrations/spot";
 import { OrderStatusBadge } from "@/components/status/order-status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -17,9 +19,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useMyOrders } from "../hooks";
+import {
+  formatMoney,
+  formatShortDate,
+  listDisplayStatus,
+  sizeIcon,
+  sizeLabel,
+} from "./order-format";
 
 const STATUS_FILTERS = [
-  { value: "ALL", label: "Todos" },
+  { value: "ALL", label: "Todos los estados" },
   { value: "PENDING_ASSIGNMENT", label: "Buscando viajero" },
   { value: "ASSIGNED", label: "Asignados" },
   { value: "SOURCING", label: "En preparación" },
@@ -31,117 +40,112 @@ const STATUS_FILTERS = [
   { value: "EXPIRED", label: "Expirados" },
 ];
 
+/** Listado de pedidos del comprador con filtro por estado y paginación por cursor. */
 export function OrderList() {
   const [status, setStatus] = useState<string>("ALL");
   const query = useMyOrders(status === "ALL" ? undefined : status);
 
   const orders = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const filtered = status !== "ALL";
+  // Sin pedidos y sin filtro aplicado, el filtro no aporta nada.
+  const showFilter = filtered || !(query.isSuccess && orders.length === 0);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="display-sm text-ink">Mis pedidos</h1>
-        <div className="flex items-center gap-3">
-          <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger className="h-11 w-48 rounded-full bg-surface-strong">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUS_FILTERS.map((f) => (
-                <SelectItem key={f.value} value={f.value}>
-                  {f.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button asChild className="h-11 rounded-full px-5 font-semibold">
-            <Link href="/comprar/nuevo">
-              <Plus className="size-4" /> Nuevo pedido
-            </Link>
-          </Button>
-        </div>
+    <section aria-label="Pedidos" className="space-y-4">
+      <div className={showFilter ? "flex items-center gap-3" : "hidden"}>
+        <Select value={status} onValueChange={setStatus}>
+          <SelectTrigger size="sm" aria-label="Filtrar por estado" className="sm:w-56">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {STATUS_FILTERS.map((f) => (
+              <SelectItem key={f.value} value={f.value}>
+                {f.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
 
-      {query.isLoading && (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-24 w-full rounded-[16px]" />
-          ))}
-        </div>
+      {query.isLoading && <ListSkeleton rows={3} />}
+
+      {query.isError && orders.length === 0 && (
+        <ErrorState
+          title="No se pudieron cargar los pedidos"
+          onRetry={() => void query.refetch()}
+        />
       )}
 
-      {query.isError && (
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="flex flex-col items-center gap-3 p-10 text-center">
-            <p className="body-md text-semantic-down">No pudimos cargar tus pedidos.</p>
-            <Button variant="secondary" className="rounded-full" onClick={() => query.refetch()}>
-              Reintentar
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      {query.isSuccess && orders.length === 0 && (
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="flex flex-col items-center gap-4 p-12 text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-surface-strong">
-              <Package className="size-7 text-primary" />
-            </span>
-            <div className="space-y-1">
-              <h2 className="title-md text-ink">Aún no tienes pedidos</h2>
-              <p className="body-md text-body-text">
-                Pide un producto de otro país y un viajero verificado te lo trae.
-              </p>
-            </div>
-            <Button asChild className="h-12 rounded-full px-6 font-semibold">
-              <Link href="/comprar/nuevo">Crear mi primer pedido</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+      {query.isSuccess && orders.length === 0 &&
+        (filtered ? (
+          <EmptyState
+            illustration={<SearchIllustration />}
+            title="Sin pedidos con este estado"
+            description="Selecciona otro estado o consulta todos los pedidos."
+            action={
+              <Button variant="outline" onClick={() => setStatus("ALL")}>
+                Ver todos los pedidos
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState
+            illustration={<PackageIllustration />}
+            title="Sin pedidos"
+            description="Crea un pedido con el enlace del producto en la tienda."
+            action={
+              <Button asChild>
+                <Link href="/comprar/nuevo">
+                  <Plus aria-hidden /> Nuevo pedido
+                </Link>
+              </Button>
+            }
+          />
+        ))}
 
       {orders.length > 0 && (
-        <div className="space-y-3">
-          {orders.map((order) => (
-            <Link key={order.id} href={`/comprar/${order.id}`} className="block">
-              <Card className="rounded-[16px] border-hairline shadow-none transition-shadow hover:shadow-[0_4px_12px_rgba(0,0,0,0.04)]">
-                <CardContent className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
-                  <div className="min-w-0 space-y-1">
-                    <p className="title-sm truncate text-ink">{order.productName}</p>
-                    <p className="caption text-muted-foreground number-display !text-[13px]">
-                      {format(new Date(order.createdAt), "d MMM yyyy", { locale: es })}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <span className="number-display !text-[15px] text-ink">
-                      ${order.estimatedTotalAmount.toFixed(2)}
+        <>
+          <ListCard>
+            {orders.map((order) => (
+              <ListRow
+                key={order.id}
+                href={`/comprar/${order.id}`}
+                leading={<IconTile icon={sizeIcon(order.sizeCategory)} />}
+                title={order.productName}
+                meta={
+                  <>
+                    <span>Creado el {formatShortDate(order.createdAt)}</span>
+                    <span aria-hidden> · </span>
+                    <span>{sizeLabel(order.sizeCategory)}</span>
+                  </>
+                }
+                trailing={
+                  <>
+                    <span className="number-display text-base text-ink">
+                      {formatMoney(order.estimatedTotalAmount)}
                     </span>
                     <OrderStatusBadge
-                      status={
-                        order.status === "SOURCING" && order.fulfillmentStatus
-                          ? order.fulfillmentStatus
-                          : order.status
-                      }
+                      status={listDisplayStatus(order.status, order.fulfillmentStatus)}
                     />
-                  </div>
-                </CardContent>
-              </Card>
-            </Link>
-          ))}
+                  </>
+                }
+              />
+            ))}
+          </ListCard>
           {query.hasNextPage && (
-            <div className="flex justify-center pt-2">
+            <div className="flex justify-center">
               <Button
-                variant="secondary"
-                className="rounded-full px-6"
+                variant="outline"
+                className="max-sm:w-full"
                 disabled={query.isFetchingNextPage}
-                onClick={() => query.fetchNextPage()}
+                onClick={() => void query.fetchNextPage()}
               >
                 {query.isFetchingNextPage ? "Cargando…" : "Cargar más"}
               </Button>
             </div>
           )}
-        </div>
+        </>
       )}
-    </div>
+    </section>
   );
 }

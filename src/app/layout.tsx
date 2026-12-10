@@ -15,11 +15,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Bringo — Trae lo que quieras, con quien ya viene",
+    default: "Bringo — Compras en Estados Unidos entregadas por viajeros verificados",
     template: "%s · Bringo",
   },
   description:
-    "Plataforma logística colaborativa: conecta compradores con viajeros que regresan a tu país.",
+    "Plataforma de logística colaborativa: compradores crean pedidos de tiendas de Estados Unidos y viajeros verificados los entregan.",
 };
 
 export default function RootLayout({

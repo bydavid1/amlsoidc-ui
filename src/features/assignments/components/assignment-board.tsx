@@ -1,24 +1,40 @@
 "use client";
 
-import { Inbox, MapPinPlus } from "lucide-react";
+import {
+  CircleCheck,
+  Clock,
+  Handshake,
+  MapPin,
+  MapPinPlus,
+  PackageCheck,
+  Plane,
+  ShoppingCart,
+  Warehouse,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { ListCard, ListRow } from "@/components/data/list-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { IconTile } from "@/components/feedback/icon-tile";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { PackageIllustration } from "@/components/illustrations/spot";
 import { OrderStatusBadge } from "@/components/status/order-status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { SIZE_UI, SizeCategory } from "@/features/orders/schemas";
-import { Assignment, travelerNextAction } from "../api";
+import { cn } from "@/lib/utils";
+import { Assignment, TravelerNextAction, travelerNextAction } from "../api";
 import {
   useConfirmDirectDelivery,
   useConfirmPurchase,
@@ -27,56 +43,181 @@ import {
   useMyAssignments,
   useSetReceivingAddress,
 } from "../hooks";
+import { sizeIcon, sizeLabel } from "./size-icon";
+import { TravelerStepper } from "./traveler-stepper";
+import { travelerProgress } from "./traveler-steps";
 
-const WAIT_COPY: Record<string, string> = {
-  "wait-purchase": "Compra pendiente por parte de Operaciones.",
-  "wait-payment": "Pago del comprador pendiente. La compra se habilita al confirmarse el pago.",
-  "wait-tracking": "Compra registrada por Operaciones. Número de guía pendiente.",
-  "wait-buyer-confirmation": "Paquete recibido en el punto de entrega. Entrega final pendiente.",
-  done: "Entregado.",
+type NextStepCopy = {
+  mode: "action" | "wait" | "done";
+  icon: LucideIcon;
+  title: string;
+  description?: string;
 };
 
-/** Modelo hub: el traveler registra dónde recibirá el producto en origen. */
+/** Siguiente paso del viajero por `travelerNextAction` (la acción la decide el estado real del pedido). */
+const NEXT_STEP: Partial<Record<TravelerNextAction["kind"], NextStepCopy>> = {
+  "set-address": {
+    mode: "action",
+    icon: MapPinPlus,
+    title: "Registrar dirección de recepción",
+    description: "Dirección en el país de origen donde recibirás el producto.",
+  },
+  "confirm-purchase": {
+    mode: "action",
+    icon: ShoppingCart,
+    title: "Comprar el producto",
+    description: "Compra el producto y registra la compra.",
+  },
+  "mark-received": {
+    mode: "action",
+    icon: PackageCheck,
+    title: "Confirmar recepción",
+    description: "Marca el producto como recibido cuando lo tengas.",
+  },
+  "mark-in-transit": {
+    mode: "action",
+    icon: Plane,
+    title: "Iniciar traslado",
+    description: "Marca el encargo en tránsito al salir de viaje.",
+  },
+  "confirm-direct-delivery": {
+    mode: "action",
+    icon: Handshake,
+    title: "Entregar al comprador",
+    description: "Confirma la entrega cuando el comprador reciba el producto.",
+  },
+  "deliver-to-hub": {
+    mode: "action",
+    icon: Warehouse,
+    title: "Entregar en el punto de recepción",
+    description: "Operaciones confirma la recepción y libera el pago.",
+  },
+  "wait-payment": {
+    mode: "wait",
+    icon: Clock,
+    title: "Pago del comprador pendiente",
+    description: "La compra se habilita al confirmarse el pago.",
+  },
+  "wait-purchase": {
+    mode: "wait",
+    icon: Clock,
+    title: "Compra pendiente",
+    description: "Operaciones realiza la compra del producto.",
+  },
+  "wait-tracking": {
+    mode: "wait",
+    icon: Clock,
+    title: "Número de guía pendiente",
+    description: "Compra registrada por Operaciones.",
+  },
+  "wait-buyer-confirmation": {
+    mode: "wait",
+    icon: Clock,
+    title: "Entrega final pendiente",
+    description: "Paquete recibido en el punto de recepción.",
+  },
+  done: { mode: "done", icon: CircleCheck, title: "Encargo entregado" },
+};
+
+const ASSIGNMENT_STATUS_LABEL: Record<Assignment["status"], string> = {
+  OFFERED: "Ofrecido",
+  ACCEPTED: "Aceptado",
+  REJECTED: "Rechazado",
+  EXPIRED: "Expirado",
+  CANCELLED: "Cancelado",
+};
+
+/** Modelo hub: el viajero registra dónde recibirá el producto en origen. */
 function SetAddressDialog({ assignment }: { assignment: Assignment }) {
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState("");
   const setReceivingAddress = useSetReceivingAddress();
+  const fieldId = `address-${assignment.id}`;
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="h-11 rounded-full px-5 font-semibold">
-          <MapPinPlus className="size-4" /> Registrar dirección de recepción
+        <Button>
+          <MapPinPlus aria-hidden /> Registrar dirección
         </Button>
       </DialogTrigger>
-      <DialogContent className="rounded-[24px] sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="title-lg text-ink">Dirección de recepción</DialogTitle>
-          <DialogDescription className="body-md text-body-text">
-            Dirección en origen donde recibirás el producto. Solo es visible para
-            Operaciones; el comprador no tiene acceso a ella.
+          <DialogTitle>Dirección de recepción</DialogTitle>
+          <DialogDescription>
+            Dirección en el país de origen donde recibirás el producto. Solo la ve Operaciones; el
+            comprador no tiene acceso.
           </DialogDescription>
         </DialogHeader>
-        <Textarea
-          placeholder="2345 NW 107th Ave, Doral, FL 33172"
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-          className="min-h-20 rounded-[12px] font-mono"
-        />
-        <Button
-          className="h-12 w-full rounded-full font-semibold"
-          disabled={setReceivingAddress.isPending || address.trim().length < 10}
-          onClick={() =>
-            setReceivingAddress.mutate(
-              { id: assignment.id, addressLine: address.trim() },
-              { onSuccess: () => setOpen(false) },
-            )
-          }
-        >
-          {setReceivingAddress.isPending ? "Guardando…" : "Guardar dirección"}
-        </Button>
+        <div className="grid gap-2">
+          <Label htmlFor={fieldId}>Dirección</Label>
+          <Textarea
+            id={fieldId}
+            placeholder="2345 NW 107th Ave, Doral, FL 33172"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            aria-describedby={`${fieldId}-hint`}
+          />
+          <p id={`${fieldId}-hint`} className="caption text-muted-foreground">
+            Calle y número, ciudad, estado y código postal.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setOpen(false)}>
+            Cancelar
+          </Button>
+          <Button
+            disabled={setReceivingAddress.isPending || address.trim().length < 10}
+            onClick={() =>
+              setReceivingAddress.mutate(
+                { id: assignment.id, addressLine: address.trim() },
+                { onSuccess: () => setOpen(false) },
+              )
+            }
+          >
+            {setReceivingAddress.isPending ? "Guardando…" : "Guardar dirección"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function NextStepPanel({
+  copy,
+  action,
+  extra,
+}: {
+  copy: NextStepCopy;
+  action?: React.ReactNode;
+  extra?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-start gap-3">
+        <IconTile
+          icon={copy.icon}
+          size="sm"
+          tone={copy.mode === "action" ? "primary" : copy.mode === "done" ? "success" : "neutral"}
+        />
+        <div className="min-w-0 space-y-0.5">
+          {copy.mode !== "done" && (
+            <p
+              className={cn(
+                "caption-strong",
+                copy.mode === "action" ? "text-primary" : "text-body-text",
+              )}
+            >
+              {copy.mode === "action" ? "Acción requerida" : "En espera"}
+            </p>
+          )}
+          <p className="title-sm text-ink">{copy.title}</p>
+          {copy.description && <p className="body-sm text-body-text">{copy.description}</p>}
+          {extra}
+        </div>
+      </div>
+      {action && <div className="shrink-0 max-sm:[&>*]:w-full">{action}</div>}
+    </div>
   );
 }
 
@@ -92,19 +233,55 @@ export function EngagementCard({ assignment }: { assignment: Assignment }) {
     confirmDirectDelivery.isPending;
 
   const next = travelerNextAction(assignment);
-  const sizeUi = SIZE_UI[assignment.sizeCategory as SizeCategory];
+  const copy = NEXT_STEP[next.kind];
+  const progress = travelerProgress(assignment);
+  const size = sizeLabel(assignment.sizeCategory);
+  const hubAddress = process.env.NEXT_PUBLIC_HUB_ADDRESS;
+
+  let action: React.ReactNode = null;
+  if (next.kind === "confirm-purchase") {
+    action = (
+      <Button disabled={busy} onClick={() => confirmPurchase.mutate(assignment.id)}>
+        <ShoppingCart aria-hidden /> Confirmar compra
+      </Button>
+    );
+  } else if (next.kind === "confirm-direct-delivery") {
+    action = (
+      <Button disabled={busy} onClick={() => confirmDirectDelivery.mutate(assignment.id)}>
+        <Handshake aria-hidden /> Confirmar entrega
+      </Button>
+    );
+  } else if (next.kind === "mark-received") {
+    action = (
+      <Button disabled={busy} onClick={() => markReceived.mutate(assignment.id)}>
+        <PackageCheck aria-hidden /> Marcar como recibido
+      </Button>
+    );
+  } else if (next.kind === "mark-in-transit") {
+    action = (
+      <Button disabled={busy} onClick={() => markInTransit.mutate(assignment.id)}>
+        <Plane aria-hidden /> Marcar en tránsito
+      </Button>
+    );
+  } else if (next.kind === "set-address") {
+    action = <SetAddressDialog assignment={assignment} />;
+  }
 
   return (
-    <Card className="rounded-[16px] border-hairline shadow-none">
-      <CardContent className="flex flex-wrap items-center justify-between gap-4 px-6 py-5">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-3">
-            <p className="title-sm text-ink">{assignment.productName}</p>
-            <span className="number-display !text-[15px] text-semantic-up">
-              +${assignment.travelerRewardAmount.toFixed(2)}
-            </span>
+    <article className="overflow-hidden rounded-[24px] border border-hairline bg-card">
+      <div className="flex items-start gap-4 p-4 sm:p-5">
+        <IconTile icon={sizeIcon(assignment.sizeCategory)} />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+            <h3 className="title-sm text-ink">{assignment.productName}</h3>
+            <p className="flex shrink-0 items-baseline gap-2">
+              <span className="caption text-body-text">Tu pago</span>
+              <span className="number-display text-ink">
+                ${assignment.travelerRewardAmount.toFixed(2)}
+              </span>
+            </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 caption text-body-text">
             <OrderStatusBadge
               status={
                 assignment.orderStatus === "SOURCING" && assignment.fulfillmentStatus
@@ -112,77 +289,47 @@ export function EngagementCard({ assignment }: { assignment: Assignment }) {
                   : assignment.orderStatus
               }
             />
-            {sizeUi && <span className="caption text-muted-foreground">{sizeUi.label}</span>}
+            {size && <span>Tamaño {size.toLowerCase()}</span>}
             {assignment.servicePaid && (
-              <span className="caption-strong uppercase text-semantic-up">Pedido pagado</span>
+              <span className="inline-flex items-center gap-1 font-medium text-semantic-up">
+                <CircleCheck aria-hidden className="size-3.5" /> Pedido pagado
+              </span>
             )}
           </div>
+          {assignment.receivingAddressLine && (
+            <p className="flex items-start gap-1.5 caption text-body-text">
+              <MapPin aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+              <span className="min-w-0 break-words">
+                Dirección de recepción: {assignment.receivingAddressLine}
+              </span>
+            </p>
+          )}
         </div>
-        <div>
-          {next.kind === "confirm-purchase" && (
-            <Button
-              className="h-11 rounded-full px-5 font-semibold"
-              disabled={busy}
-              onClick={() => confirmPurchase.mutate(assignment.id)}
-            >
-              Confirmar compra
-            </Button>
-          )}
-          {next.kind === "confirm-direct-delivery" && (
-            <Button
-              className="h-11 rounded-full px-5 font-semibold"
-              disabled={busy}
-              onClick={() => confirmDirectDelivery.mutate(assignment.id)}
-            >
-              Confirmar entrega
-            </Button>
-          )}
-          {next.kind === "mark-received" && (
-            <Button
-              className="h-11 rounded-full px-5 font-semibold"
-              disabled={busy}
-              onClick={() => markReceived.mutate(assignment.id)}
-            >
-              Marcar como recibido
-            </Button>
-          )}
-          {next.kind === "mark-in-transit" && (
-            <Button
-              className="h-11 rounded-full px-5 font-semibold"
-              disabled={busy}
-              onClick={() => markInTransit.mutate(assignment.id)}
-            >
-              Marcar en tránsito
-            </Button>
-          )}
-          {next.kind === "set-address" && <SetAddressDialog assignment={assignment} />}
-          {next.kind === "deliver-to-hub" && (
-            <div className="max-w-xs space-y-1 text-right">
-              <p className="body-sm font-semibold text-ink">
-                Entrega el paquete en el punto Bringo
-              </p>
-              {process.env.NEXT_PUBLIC_HUB_ADDRESS && (
-                <p className="caption number-display !text-[12px] text-body-text">
-                  {process.env.NEXT_PUBLIC_HUB_ADDRESS}
+      </div>
+
+      {progress && (
+        <div className="border-t border-hairline-soft px-4 py-4 sm:px-5">
+          <TravelerStepper progress={progress} />
+        </div>
+      )}
+
+      {copy && (
+        <div className="border-t border-hairline-soft bg-surface-soft px-4 py-4 sm:px-5">
+          <NextStepPanel
+            copy={copy}
+            action={action}
+            extra={
+              next.kind === "deliver-to-hub" && hubAddress ? (
+                <p className="flex items-start gap-1.5 pt-1 body-sm font-medium text-ink">
+                  <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <span className="min-w-0 break-words">{hubAddress}</span>
                 </p>
-              )}
-              <p className="caption text-muted-foreground">
-                Operaciones confirma la recepción y libera el pago.
-              </p>
-            </div>
-          )}
-          {(next.kind === "wait-purchase" ||
-            next.kind === "wait-payment" ||
-            next.kind === "wait-tracking" ||
-            next.kind === "wait-buyer-confirmation") && (
-            <p className="body-sm text-body-text">{WAIT_COPY[next.kind]}</p>
-          )}
-          {next.kind === "done" && (
-            <p className="body-sm text-semantic-up">{WAIT_COPY.done}</p>
-          )}
+              ) : undefined
+            }
+          />
         </div>
-      </CardContent>
-    </Card>
+      )}
+    </article>
   );
 }
 
@@ -190,12 +337,15 @@ export function AssignmentBoard() {
   const query = useMyAssignments();
 
   if (query.isLoading) {
+    return <ListSkeleton rows={2} />;
+  }
+
+  if (query.isError) {
     return (
-      <div className="space-y-3">
-        {[1, 2].map((i) => (
-          <Skeleton key={i} className="h-28 w-full rounded-[16px]" />
-        ))}
-      </div>
+      <ErrorState
+        title="No se pudieron cargar los encargos"
+        onRetry={() => void query.refetch()}
+      />
     );
   }
 
@@ -205,51 +355,72 @@ export function AssignmentBoard() {
 
   if (assignments.length === 0) {
     return (
-      <Card className="rounded-[24px] border-hairline shadow-none">
-        <CardContent className="flex flex-col items-center gap-4 p-12 text-center">
-          <span className="flex size-14 items-center justify-center rounded-full bg-surface-strong">
-            <Inbox className="size-7 text-primary" />
-          </span>
-          <div className="space-y-1">
-            <h2 className="title-md text-ink">Aún no llevas encargos</h2>
-            <p className="body-md text-body-text">
-              Entra a uno de tus viajes publicados y elige los encargos que te quepan.
-            </p>
-          </div>
-          <Button asChild className="h-12 rounded-full px-6 font-semibold">
-            <Link href="/viajar">Ver mis viajes</Link>
+      <EmptyState
+        illustration={<PackageIllustration />}
+        title="Sin encargos en curso"
+        description="Reclama encargos desde un viaje publicado."
+        action={
+          <Button asChild>
+            <Link href="/viajar">
+              <Plane aria-hidden /> Ver mis viajes
+            </Link>
           </Button>
-        </CardContent>
-      </Card>
+        }
+      />
     );
   }
 
   return (
     <div className="space-y-8">
-      {active.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="title-md text-ink">Encargos activos</h2>
-          {active.map((a) => (
-            <EngagementCard key={a.id} assignment={a} />
-          ))}
-        </section>
-      )}
+      <section aria-labelledby="encargos-activos" className="space-y-4">
+        <h2 id="encargos-activos" className="flex items-center gap-2 title-md text-ink">
+          Encargos activos
+          <span className="caption rounded-full bg-surface-strong px-2.5 py-0.5 font-medium text-body-text">
+            {active.length}
+          </span>
+        </h2>
+        {active.length === 0 ? (
+          <EmptyState
+            compact
+            className="rounded-[24px] border border-dashed border-hairline"
+            illustration={<PackageIllustration />}
+            title="Sin encargos activos"
+            description="Reclama encargos desde un viaje publicado."
+          />
+        ) : (
+          <div className="space-y-4">
+            {active.map((a) => (
+              <EngagementCard key={a.id} assignment={a} />
+            ))}
+          </div>
+        )}
+      </section>
 
       {history.length > 0 && (
-        <section className="space-y-3">
-          <Separator className="bg-hairline-soft" />
-          <h2 className="title-sm text-body-text">Historial</h2>
-          {history.map((a) => (
-            <div
-              key={a.id}
-              className="flex items-center justify-between rounded-[12px] bg-surface-soft px-5 py-3"
-            >
-              <span className="body-sm text-body-text">{a.productName}</span>
-              <span className="caption-strong uppercase text-muted-foreground">
-                {a.status === "CANCELLED" ? "Cancelado" : a.status}
-              </span>
-            </div>
-          ))}
+        <section aria-labelledby="encargos-historial" className="space-y-4">
+          <h2 id="encargos-historial" className="title-md text-ink">
+            Historial
+          </h2>
+          <ListCard>
+            {history.map((a) => (
+              <ListRow
+                key={a.id}
+                leading={<IconTile icon={sizeIcon(a.sizeCategory)} tone="neutral" />}
+                title={a.productName}
+                meta={sizeLabel(a.sizeCategory)}
+                trailing={
+                  <span
+                    className={cn(
+                      "inline-flex h-7 items-center rounded-full bg-surface-strong px-3 text-xs font-medium",
+                      a.status === "CANCELLED" ? "text-semantic-down" : "text-body-text",
+                    )}
+                  >
+                    {ASSIGNMENT_STATUS_LABEL[a.status]}
+                  </span>
+                }
+              />
+            ))}
+          </ListCard>
         </section>
       )}
     </div>

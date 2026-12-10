@@ -134,8 +134,11 @@ src/
 │   ├── schemas.ts          esquemas de formulario
 │   └── components/
 ├── components/
-│   ├── ui/                 shadcn/ui — no editar sin motivo
-│   ├── layout/             shell, guards, nav
+│   ├── ui/                 shadcn/ui alineado con tokens — no editar sin motivo
+│   ├── layout/             shell, guards, nav, PageContainer, PageHeader, FormSection
+│   ├── data/               ListCard/ListRow, StatCard, DetailList
+│   ├── feedback/           EmptyState, ErrorState, ListSkeleton, IconTile
+│   ├── illustrations/      ilustraciones SVG con clases de tokens
 │   └── status/             traducción de estados del dominio a UX
 └── lib/
     ├── api/                cliente axios: envelope, ApiError, refresh
@@ -151,7 +154,7 @@ Regla de ubicación:
 
 | Si es… | Va en |
 |--------|-------|
-| Genérico, sin conocer el dominio | `components/ui/` |
+| Genérico, sin conocer el dominio | `components/ui/` (primitivo) o `components/{data,feedback,layout}/` (composición) |
 | Estructura de página, navegación, guard | `components/layout/` |
 | Traducción de un concepto del dominio a UX | `components/status/` |
 | Cualquier cosa con conocimiento de un módulo del backend | `features/<modulo>/` |

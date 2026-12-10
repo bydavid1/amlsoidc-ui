@@ -2,11 +2,24 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, Check } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  ClipboardCheck,
+  MapPin,
+  PackageCheck,
+  Route,
+  ShoppingCart,
+} from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { DetailItem, DetailList } from "@/components/data/detail-list";
+import { IconTile } from "@/components/feedback/icon-tile";
+import { FormActions, FormSection } from "@/components/layout/form-section";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -27,9 +40,12 @@ import {
 } from "@/components/ui/select";
 import { useCities, useCorridors } from "@/features/geography/api";
 import { ApiError } from "@/lib/api/types";
+import { formatDay } from "@/lib/dates";
 import { ordersApi } from "../api";
 import { CreateOrderFormValues, createOrderFormSchema } from "../schemas";
 import { productResolver } from "../product-resolver";
+import { FormSteps } from "./form-steps";
+import { formatMoney, LONG_DATE_PATTERN, storeHost } from "./order-format";
 
 const DEFAULT_SIZE = "MEDIUM" as const;
 const MAX_DELIVERY_DAYS = 120;
@@ -39,17 +55,15 @@ type UrlAnalysisState = "idle" | "analyzing" | "resolved" | "unresolved" | "inva
 type FormStep = 0 | 1 | 2;
 type DestinationPreference = { countryId: string; cityId: string };
 
-const FORM_STEPS: Array<{ key: FormStep; title: string; description: string }> = [
-  { key: 0, title: "Producto", description: "Enlace, nombre y precio" },
-  { key: 1, title: "Entrega", description: "País, ciudad y fecha" },
-  { key: 2, title: "Resumen", description: "Revisión y confirmación" },
-];
+const FORM_STEPS = ["Producto", "Entrega", "Resumen"] as const;
 
-function isoToFlag(iso2: string): string {
-  return iso2
-    .toUpperCase()
-    .replace(/./g, (char) => String.fromCodePoint(127397 + char.charCodeAt(0)));
-}
+/** Atajos de la fecha límite: días desde hoy (`null` = sin fecha límite). */
+const DEADLINE_SHORTCUTS: Array<{ label: string; days: number | null }> = [
+  { label: "Sin fecha límite", days: null },
+  { label: "2 semanas", days: 14 },
+  { label: "1 mes", days: 30 },
+  { label: "2 meses", days: 60 },
+];
 
 function toDateInputValue(date: Date): string {
   const year = date.getFullYear();
@@ -308,6 +322,11 @@ export function CreateOrderForm() {
       : null;
   const maxDeliveryDate = dateFromToday(MAX_DELIVERY_DAYS);
 
+  // Solo presentación del resumen.
+  const neededBy = useWatch({ control: form.control, name: "neededBy" });
+  const destinationCity = cities.data?.find((city) => city.id === destinationCityId) ?? null;
+  const productHost = storeHost(normalizedProductUrl);
+
   function focusField(
     fieldName: "productName" | "estimatedPriceAmount",
     inputRef: React.RefObject<HTMLInputElement | null>,
@@ -452,67 +471,26 @@ export function CreateOrderForm() {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-        <section className="rounded-[20px] border border-hairline bg-background p-4 sm:p-5">
-          <ol className="grid gap-3 sm:grid-cols-3">
-            {FORM_STEPS.map((item) => {
-              const done = item.key < step;
-              const active = item.key === step;
-              return (
-                <li
-                  key={item.key}
-                  className={`rounded-[14px] border p-3 transition-colors ${
-                    active
-                      ? "border-primary bg-primary/5"
-                      : done
-                        ? "border-semantic-up/40 bg-semantic-up/5"
-                        : "border-hairline bg-surface-soft"
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <span
-                      className={`inline-flex size-7 items-center justify-center rounded-full text-xs font-semibold ${
-                        active
-                          ? "bg-primary text-primary-foreground"
-                          : done
-                            ? "bg-semantic-up text-ink"
-                            : "bg-background text-body-text"
-                      }`}
-                    >
-                      {done ? <Check className="size-4" /> : item.key + 1}
-                    </span>
-                    <div>
-                      <p className={`caption-strong ${active ? "text-ink" : "text-body-text"}`}>
-                        {item.title}
-                      </p>
-                      <p className="caption text-body-text">{item.description}</p>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
+        <FormSteps steps={FORM_STEPS} current={step} />
 
         {step === 0 && (
-          <section className="space-y-4 rounded-[20px] border border-hairline bg-background p-5 sm:p-6">
-            <div className="space-y-1">
-              <h2 className="title-md text-ink">Producto</h2>
-              <p className="body-sm text-body-text">
-                El nombre y el precio se completan a partir del enlace cuando es posible.
-              </p>
-            </div>
-
+          <FormSection
+            title="Producto"
+            icon={ShoppingCart}
+            description="El nombre y el precio se completan desde el enlace cuando es posible."
+          >
             <FormField
               control={form.control}
               name="productUrl"
               render={({ field }) => (
-                <FormItem>
+                <FormItem className="sm:col-span-2">
                   <FormLabel>Enlace del producto</FormLabel>
                   <FormControl>
                     <Input
                       type="url"
-                      placeholder="https://www.apple.com/shop/buy-iphone"
-                      className="h-12 rounded-[12px]"
+                      inputMode="url"
+                      autoComplete="url"
+                      placeholder="https://www.tienda.com/producto"
                       {...field}
                     />
                   </FormControl>
@@ -523,7 +501,9 @@ export function CreateOrderForm() {
                     <FormDescription>Analizando enlace…</FormDescription>
                   )}
                   {urlState === "invalid" && (
-                    <FormDescription className="text-semantic-down">Introduce un enlace válido.</FormDescription>
+                    <FormDescription className="text-semantic-down">
+                      Introduce un enlace válido.
+                    </FormDescription>
                   )}
                   <FormMessage />
                 </FormItem>
@@ -531,78 +511,83 @@ export function CreateOrderForm() {
             />
 
             {urlState === "unresolved" && (
-              <div className="flex items-start gap-3 rounded-[12px] border border-semantic-down/30 bg-semantic-down/8 px-4 py-3">
-                <AlertCircle className="mt-0.5 size-4 shrink-0 text-semantic-down" />
-                <div className="space-y-1">
-                  <p className="caption-strong text-ink">Datos del producto incompletos</p>
-                  <p className="caption text-body-text">
-                    Ingresa el nombre y el precio estimado.
-                  </p>
-                </div>
-              </div>
+              <Alert variant="warning" className="sm:col-span-2">
+                <AlertCircle aria-hidden />
+                <AlertTitle>Datos del producto no detectados</AlertTitle>
+                <AlertDescription>Ingresa el nombre y el precio del producto.</AlertDescription>
+              </Alert>
             )}
 
             {urlState === "resolved" && resolvedProduct && (
-              <div className="rounded-[14px] border border-hairline bg-surface-soft p-4">
-                <p className="caption-strong text-ink">Producto detectado</p>
-                <div className="mt-2 space-y-1">
-                  <p className="title-sm text-ink">{resolvedProduct.productName ?? "Nombre no detectado"}</p>
-                  <p className="body-sm text-body-text">
-                    {resolvedProduct.storeName ?? "Tienda no detectada"}
+              <div className="flex items-start gap-3 rounded-[16px] border border-hairline bg-surface-soft p-4 sm:col-span-2">
+                <IconTile icon={PackageCheck} size="sm" />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="caption-strong text-body-text">Producto detectado</p>
+                  <p className="title-sm text-ink">
+                    {resolvedProduct.productName ?? "Nombre no detectado"}
                   </p>
-                  {resolvedProduct.purchaseCountryIso2 && (
-                    <p className="body-sm text-body-text">
-                      Compra en {isoToFlag(resolvedProduct.purchaseCountryIso2)} {resolvedProduct.purchaseCountryIso2}
-                    </p>
-                  )}
-                  {typeof resolvedProduct.priceAmount === "number" && (
-                    <p className="body-sm text-body-text">
-                      Precio detectado: ${resolvedProduct.priceAmount.toFixed(2)} USD
-                    </p>
-                  )}
+                  <p className="body-sm text-body-text">
+                    {[
+                      resolvedProduct.storeName ?? "Tienda no detectada",
+                      resolvedProduct.purchaseCountryIso2
+                        ? `Compra en ${resolvedProduct.purchaseCountryIso2.toUpperCase()}`
+                        : null,
+                      typeof resolvedProduct.priceAmount === "number"
+                        ? `Precio detectado: ${formatMoney(resolvedProduct.priceAmount)} USD`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
                 </div>
               </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField
-                control={form.control}
-                name="productName"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Producto</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="iPhone 15 Pro, 256 GB"
-                        className="h-12 rounded-[12px]"
-                        name={field.name}
-                        ref={(element) => {
-                          field.ref(element);
-                          productNameInputRef.current = element;
-                        }}
-                        onBlur={field.onBlur}
-                        value={field.value}
-                        onChange={field.onChange}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <FormField
+              control={form.control}
+              name="productName"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Nombre del producto</FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="iPhone 15 Pro 256 GB"
+                      name={field.name}
+                      ref={(element) => {
+                        field.ref(element);
+                        productNameInputRef.current = element;
+                      }}
+                      onBlur={field.onBlur}
+                      value={field.value}
+                      onChange={field.onChange}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
-              <FormField
-                control={form.control}
-                name="estimatedPriceAmount"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Precio del producto (USD)</FormLabel>
+            <FormField
+              control={form.control}
+              name="estimatedPriceAmount"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Precio del producto (USD)</FormLabel>
+                  <div className="relative">
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-base text-body-text"
+                    >
+                      $
+                    </span>
                     <FormControl>
                       <Input
                         type="number"
+                        inputMode="decimal"
                         step="0.01"
                         min="0"
-                        placeholder="1099.99"
-                        className="h-12 rounded-[12px] font-mono"
+                        placeholder="0.00"
+                        className="pl-8"
                         name={field.name}
                         ref={(element) => {
                           field.ref(element);
@@ -615,24 +600,17 @@ export function CreateOrderForm() {
                         }
                       />
                     </FormControl>
-                    <FormDescription>
-                      Precio aproximado en la tienda, si no se detectó desde el enlace.
-                    </FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </div>
-          </section>
+                  </div>
+                  <FormDescription>Precio aproximado en la tienda.</FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </FormSection>
         )}
 
         {step === 1 && (
-          <section className="space-y-4 rounded-[20px] border border-hairline bg-background p-5 sm:p-6">
-            <div className="space-y-1">
-              <h2 className="title-md text-ink">Entrega</h2>
-              <p className="body-sm text-body-text">La ruta se determina a partir del país de compra y el país de entrega.</p>
-            </div>
-
+          <FormSection title="Entrega" icon={MapPin}>
             <FormField
               control={form.control}
               name="destinationCountryId"
@@ -648,20 +626,16 @@ export function CreateOrderForm() {
                     value={field.value}
                   >
                     <FormControl>
-                      <SelectTrigger className="h-12 w-full rounded-[12px]">
+                      <SelectTrigger>
                         <SelectValue
-                          placeholder={
-                            corridors.isLoading
-                              ? "Cargando destinos…"
-                              : "Selecciona el país"
-                          }
+                          placeholder={corridors.isLoading ? "Cargando países…" : "Selecciona el país"}
                         />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
                       {destinationCountries.map((country) => (
                         <SelectItem key={country.id} value={country.id}>
-                          {isoToFlag(country.iso2)} {country.name}
+                          {country.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -683,9 +657,11 @@ export function CreateOrderForm() {
                     disabled={!destinationCountryId}
                   >
                     <FormControl>
-                      <SelectTrigger className="h-12 w-full rounded-[12px]">
+                      <SelectTrigger>
                         <SelectValue
-                          placeholder={destinationCountryId ? "Selecciona la ciudad" : "Selecciona primero el país"}
+                          placeholder={
+                            destinationCountryId ? "Selecciona la ciudad" : "Selecciona primero el país"
+                          }
                         />
                       </SelectTrigger>
                     </FormControl>
@@ -698,9 +674,7 @@ export function CreateOrderForm() {
                     </SelectContent>
                   </Select>
                   {destinationCountryId && destinationCityId && (
-                    <FormDescription>
-                      El país y la ciudad se guardan como valores predeterminados para próximos pedidos.
-                    </FormDescription>
+                    <FormDescription>País y ciudad se guardan para próximos pedidos.</FormDescription>
                   )}
                   <FormMessage />
                 </FormItem>
@@ -716,33 +690,34 @@ export function CreateOrderForm() {
                   disabled={isDetectedOriginStrict}
                 >
                   <FormControl>
-                    <SelectTrigger className="h-12 w-full rounded-[12px]">
-                      <SelectValue placeholder="Selecciona el país de compra" />
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecciona el país" />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent>
                     {originOptionsForDestination.map((country) => (
                       <SelectItem key={country.id} value={country.id}>
-                        {isoToFlag(country.iso2)} {country.name}
+                        {country.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <FormDescription>
-                  Requerido cuando el país de compra no se puede determinar desde el enlace.
-                </FormDescription>
+                <FormDescription>Requerido si el enlace no indica el país de compra.</FormDescription>
               </FormItem>
             )}
 
             {detectedOrigin && destinationCountry && (
-              <div className="rounded-[14px] bg-surface-soft p-4">
-                <p className="caption-strong text-ink">Ruta</p>
-                <p className="body-md mt-1 text-ink">
-                  {isoToFlag(detectedOrigin.iso2)} {detectedOrigin.name} {"->"} {isoToFlag(destinationCountry.iso2)} {destinationCountry.name}
-                </p>
-                <p className="caption mt-1 text-body-text">
-                  País de compra obtenido del enlace.
-                </p>
+              <div className="flex items-start gap-3 rounded-[16px] border border-hairline bg-surface-soft p-4 sm:col-span-2">
+                <IconTile icon={Route} size="sm" />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="caption-strong text-body-text">Ruta</p>
+                  <p className="flex flex-wrap items-center gap-x-2 title-sm text-ink">
+                    {detectedOrigin.name}
+                    <ArrowRight aria-label="hacia" className="size-4 text-body-text" />
+                    {destinationCountry.name}
+                  </p>
+                  <p className="caption text-body-text">País de compra obtenido del enlace.</p>
+                </div>
               </div>
             )}
 
@@ -750,140 +725,141 @@ export function CreateOrderForm() {
               control={form.control}
               name="neededBy"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Fecha límite de entrega (opcional)</FormLabel>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="rounded-full"
-                      onClick={() => {
-                        form.setValue("neededBy", "", { shouldValidate: true });
-                      }}
-                    >
-                      Sin fecha límite
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="rounded-full"
-                      onClick={() => {
-                        form.setValue("neededBy", dateFromToday(14), { shouldValidate: true });
-                      }}
-                    >
-                      En 2 semanas
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="rounded-full"
-                      onClick={() => {
-                        form.setValue("neededBy", dateFromToday(30), { shouldValidate: true });
-                      }}
-                    >
-                      En 1 mes
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      className="rounded-full"
-                      onClick={() => {
-                        form.setValue("neededBy", dateFromToday(60), { shouldValidate: true });
-                      }}
-                    >
-                      En 2 meses
-                    </Button>
+                <FormItem className="sm:col-span-2">
+                  <FormLabel>
+                    Fecha límite de entrega
+                    <span className="font-normal text-body-text">(opcional)</span>
+                  </FormLabel>
+                  <div className="grid gap-5 sm:grid-cols-2">
+                    <FormControl>
+                      <Input
+                        type="date"
+                        min={dateFromToday(0)}
+                        max={maxDeliveryDate}
+                        {...field}
+                      />
+                    </FormControl>
                   </div>
-                  <FormControl>
-                    <Input
-                      type="date"
-                      min={dateFromToday(0)}
-                      max={maxDeliveryDate}
-                      className="h-12 rounded-[12px] font-mono"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormDescription>
-                    {field.value
-                      ? "Fecha usada como prioridad de entrega."
-                      : "Sin fecha límite."}
-                  </FormDescription>
+                  <div role="group" aria-label="Plazos" className="flex flex-wrap gap-2">
+                    {DEADLINE_SHORTCUTS.map((shortcut) => {
+                      const value = shortcut.days === null ? "" : dateFromToday(shortcut.days);
+                      const pressed = (field.value ?? "") === value;
+                      return (
+                        <Button
+                          key={shortcut.label}
+                          type="button"
+                          variant="secondary"
+                          aria-pressed={pressed}
+                          className={
+                            pressed ? "bg-primary-soft text-primary hover:bg-primary-soft" : undefined
+                          }
+                          onClick={() => {
+                            form.setValue("neededBy", value, { shouldValidate: true });
+                          }}
+                        >
+                          {shortcut.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                  <FormDescription>Hasta {MAX_DELIVERY_DAYS} días desde hoy.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
             />
-          </section>
+          </FormSection>
         )}
 
         {step === 2 && (
-          <section className="space-y-4 rounded-[20px] border border-hairline bg-surface-strong p-5 sm:p-6">
-            <div className="space-y-1">
-              <h2 className="title-md text-ink">Resumen del pedido</h2>
-              <p className="body-sm text-body-text">Verifica los datos antes de crear el pedido.</p>
-            </div>
+          <FormSection
+            title="Resumen"
+            icon={ClipboardCheck}
+            description="Verifica los datos antes de crear el pedido."
+          >
+            <DetailList className="-my-3 sm:col-span-2">
+              <DetailItem label="Producto">{productName || "Sin nombre"}</DetailItem>
+              <DetailItem label="Enlace">
+                <a
+                  href={normalizedProductUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium break-all text-primary hover:underline"
+                >
+                  {productHost ?? normalizedProductUrl}
+                </a>
+              </DetailItem>
+              {selectedOrigin && destinationCountry && (
+                <DetailItem label="Ruta">
+                  <span className="inline-flex flex-wrap items-center gap-x-2">
+                    {selectedOrigin.name}
+                    <ArrowRight aria-label="hacia" className="size-3.5 text-body-text" />
+                    {destinationCountry.name}
+                  </span>
+                </DetailItem>
+              )}
+              {destinationCity && (
+                <DetailItem label="Ciudad de entrega">{destinationCity.name}</DetailItem>
+              )}
+              <DetailItem label="Fecha límite">
+                {neededBy ? formatDay(neededBy, LONG_DATE_PATTERN) : "Sin fecha límite"}
+              </DetailItem>
+            </DetailList>
 
-            <div className="rounded-[14px] border border-hairline bg-background p-4">
-              <p className="caption text-body-text">Producto</p>
-              <p className="title-sm text-ink">{form.getValues("productName") || "Sin nombre"}</p>
-              <p className="body-sm break-all text-body-text">{form.getValues("productUrl")}</p>
-            </div>
-
-            {selectedOrigin && destinationCountry && (
-              <p className="body-sm text-body-text">
-                Ruta: {isoToFlag(selectedOrigin.iso2)} {selectedOrigin.name} {"->"} {isoToFlag(destinationCountry.iso2)} {destinationCountry.name}
-              </p>
-            )}
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
+            <div className="space-y-3 rounded-[16px] bg-surface-soft p-4 sm:col-span-2 sm:p-5">
+              <div className="flex items-baseline justify-between gap-4">
                 <span className="body-sm text-body-text">Producto</span>
-                <span className="number-display !text-[18px] text-ink">
-                  {typeof price === "number" ? `$${price.toFixed(2)}` : "-"}
+                <span className="number-display text-base text-ink">
+                  {typeof price === "number" ? formatMoney(price) : "—"}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="body-sm text-body-text">Servicio Bringo</span>
-                <span className="number-display !text-[18px] text-ink">
-                  {typeof serviceAmount === "number" ? `$${serviceAmount.toFixed(2)}` : "-"}
+              <div className="flex items-baseline justify-between gap-4">
+                <span className="body-sm text-body-text">Servicio</span>
+                <span className="number-display text-base text-ink">
+                  {typeof serviceAmount === "number" ? formatMoney(serviceAmount) : "—"}
                 </span>
               </div>
-              <div className="my-2 border-t border-hairline" />
-              <div className="flex items-center justify-between">
+              <div className="flex items-baseline justify-between gap-4 border-t border-hairline pt-3">
                 <span className="title-sm text-ink">Total estimado</span>
-                <span className="number-display !text-[22px] text-primary">
-                  {quote.data ? `$${quote.data.estimatedTotal.toFixed(2)} USD` : "-"}
+                <span className="number-display text-2xl text-ink">
+                  {quote.data ? (
+                    <>
+                      {formatMoney(quote.data.estimatedTotal)}{" "}
+                      <span className="text-sm text-body-text">USD</span>
+                    </>
+                  ) : (
+                    "—"
+                  )}
                 </span>
               </div>
             </div>
 
-            <p className="caption text-body-text">
-              El total es estimado y el precio final del producto puede cambiar en la tienda.
+            <p className="caption text-body-text sm:col-span-2">
+              El precio final del producto puede variar en la tienda.
             </p>
-          </section>
+          </FormSection>
         )}
 
-        <div className="flex flex-wrap items-center gap-3">
-          {step > 0 && (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={goToPreviousStep}
-              className="h-12 rounded-full px-8 font-semibold"
-            >
+        {/* Solo con un país de compra elegido: sin él, el campo ya indica que es requerido. */}
+        {!corridorAvailable && step >= 1 && destinationCountryId && selectedOrigin && (
+          <Alert variant="error">
+            <AlertCircle aria-hidden />
+            <AlertDescription>Ruta no habilitada para este país de compra y destino.</AlertDescription>
+          </Alert>
+        )}
+
+        <FormActions>
+          {step === 0 ? (
+            <Button asChild variant="ghost" size="lg">
+              <Link href="/comprar">Cancelar</Link>
+            </Button>
+          ) : (
+            <Button type="button" variant="secondary" size="lg" onClick={goToPreviousStep}>
               Atrás
             </Button>
           )}
 
           {step < 2 && (
-            <Button
-              type="button"
-              onClick={goToNextStep}
-              className="h-12 rounded-full px-8 font-semibold"
-            >
+            <Button type="button" size="lg" onClick={goToNextStep}>
               Continuar
             </Button>
           )}
@@ -891,23 +867,13 @@ export function CreateOrderForm() {
           {step === 2 && (
             <Button
               type="submit"
+              size="lg"
               disabled={form.formState.isSubmitting || !corridorAvailable}
-              className="h-12 rounded-full px-8 text-base font-semibold"
             >
               {form.formState.isSubmitting ? "Creando pedido…" : "Crear pedido"}
             </Button>
           )}
-
-          <p className="body-sm text-body-text">
-            Paso {step + 1} de {FORM_STEPS.length}
-          </p>
-        </div>
-
-        {!corridorAvailable && step >= 1 && destinationCountryId && (
-          <p className="caption text-semantic-down">
-            Ruta no habilitada para este país de compra y destino.
-          </p>
-        )}
+        </FormActions>
       </form>
     </Form>
   );

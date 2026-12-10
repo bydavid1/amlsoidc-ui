@@ -44,6 +44,7 @@ gris (`--secondary` = `--surface-strong`).
 | `text-on-dark` | `--on-dark` | `#ffffff` | Texto sobre oscuro |
 | `text-on-dark-soft` | `--on-dark-soft` | `#a8acb3` | Texto secundario sobre oscuro |
 | `text-primary` | `--primary` | `#0052ff` | **Único color de acción** |
+| `bg-primary-soft` | `--primary-soft` | `#eef3ff` | Tinte del primario: fondo de iconos (`IconTile`), selección, avisos informativos. **No es un color de acción** (añadido 2026-12-10) |
 | `text-semantic-up` | `--semantic-up` | `#05b169` | Positivo |
 | `text-semantic-down` | `--semantic-down` | `#cf202f` | Negativo |
 | `text-accent-yellow` | `--accent-yellow` | `#f4b000` | Advertencia, uso escaso |
@@ -120,25 +121,102 @@ reinventar:
 | `hero-band-dark` | `app/page.tsx` §hero |
 | `product-ui-card-dark` | `app/page.tsx` (mockup del producto) |
 | `cta-band-dark` | `app/page.tsx` §CTA final |
-| `top-nav-light` (64px, wordmark, switch de espacios) | `components/layout/app-shell.tsx` |
+| `top-nav-light` (64px, wordmark, switch de espacios) + navegación inferior en móvil | `components/layout/app-shell.tsx` |
+| Acceso a dos columnas: formulario + banda oscura con imagen | `app/(auth)/layout.tsx`, `components/layout/auth-aside.tsx` |
 | Banda de sección clara / gris suave | `app/page.tsx` §cómo funciona, §corredores |
 
 ## 7. Componentes
 
-`src/components/ui/` es **shadcn/ui**: `avatar`, `badge`, `button`, `card`,
-`dialog`, `dropdown-menu`, `form`, `input`, `label`, `select`, `separator`,
-`skeleton`, `sonner`, `textarea`.
+### 7.1 Primitivos (`src/components/ui/`)
+
+Base shadcn/ui alineada con los tokens el 2026-12-10: `alert`, `avatar`,
+`badge`, `button`, `card`, `dialog`, `dropdown-menu`, `form`, `input`,
+`label`, `password-input`, `select`, `separator`, `sheet`, `skeleton`,
+`sonner`, `table`, `tabs`, `textarea`.
+
+Medidas que ya traen los primitivos (**no las repitas con `className`**):
+
+| Componente | Medida |
+|------------|--------|
+| `Input`, `SelectTrigger`, `PasswordInput` | 48px de alto, radio 12px, texto 16px, ancho completo |
+| `SelectTrigger size="sm"` | 40px, para filtros de listado |
+| `Textarea` | mínimo 112px, mismo borde y foco que `Input` |
+| `Label` | 14px, peso 500, color `ink` |
+| `FormDescription` / `FormMessage` | 13px; el error lleva icono y `role="alert"` |
+| `Button` | `default` 44px · `sm` 36px · `lg` 48px · `icon` 44px |
+| `Card` | radio 24px, hairline, sin sombra, padding 20px (24px desde `sm`) |
+| `Badge` | 24px, texto 12px, sin mayúsculas |
+
+> Antes del 2026-12-10 los primitivos venían del preset compacto de shadcn
+> (28px, texto 12px) y `SelectTrigger` fijaba la altura con
+> `data-[size=default]:h-7`, que **ganaba en especificidad** a un `h-12` pasado
+> por `className`: los selects se veían delgados junto a inputs altos. Si
+> regeneras un primitivo con el CLI de shadcn, vuelve a aplicar estas medidas.
+
+> **Campos sueltos con `Select` dentro de un `<form>`:** agrúpalos con
+> `flex flex-col gap-2` o `grid gap-2` (como `FormItem`), nunca con `space-y-*`.
+> Radix añade un `<select>` oculto como último hijo y, con `space-y-*` de
+> Tailwind 4 (margen inferior a todos menos el último), el disparador queda 8px
+> más separado que los inputs vecinos.
 
 Reglas:
 
-- **No los edites** salvo para alinearlos con un token. Son código generado; un
-  cambio a mano se pierde en la siguiente regeneración.
-- Si necesitas una variante, úsala vía `class-variance-authority` o pasa clases,
-  no bifurques el componente.
-- Los componentes con conocimiento del dominio **no van aquí**: van a
-  `features/<modulo>/components/` o a `components/status/`.
+- Edítalos solo para alinearlos con un token.
+- Para variantes, `class-variance-authority` o clases con `cn()`.
+- Nada con conocimiento del dominio: va a `features/<modulo>/components/` o a
+  `components/status/`.
 
 Configuración de shadcn en `components.json`.
+
+### 7.2 Composición
+
+| Componente | Ruta | Para qué |
+|------------|------|----------|
+| `PageContainer` | `components/layout/page-container.tsx` | Ancho (`narrow` 720 · `medium` 960 · `wide` 1200), márgenes y ritmo vertical de la página |
+| `PageHeader` | `components/layout/page-header.tsx` | Regreso opcional, título `display-sm`, descripción de una línea, acciones (en móvil pasan debajo, a ancho completo) |
+| `FormSection` + `FormActions` | `components/layout/form-section.tsx` | Bloque de formulario con icono y rejilla 1 → 2 columnas; pie de acciones (móvil: ancho completo, principal arriba) |
+| `ListCard` + `ListRow` | `components/data/list-card.tsx` | Listados: **una** card con separadores, filas con icono, título, metadatos y contenido final |
+| `StatCard` | `components/data/stat-card.tsx` | Métrica con icono y cifra en mono |
+| `DetailList` + `DetailItem` | `components/data/detail-list.tsx` | Pares etiqueta/valor en fichas de detalle |
+| `EmptyState` | `components/feedback/empty-state.tsx` | Ilustración, título, una línea y la acción que lo resuelve |
+| `ErrorState` | `components/feedback/error-state.tsx` | Error de carga con reintento |
+| `ListSkeleton` | `components/feedback/list-skeleton.tsx` | Carga de listados con la forma de `ListRow` |
+| `IconTile` | `components/feedback/icon-tile.tsx` | Icono sobre cuadrado redondeado; tonos `primary`, `neutral`, `dark` y semánticos (solo tiñen el icono) |
+| `OrderStatusBadge` | `components/status/order-status-badge.tsx` | Estado: punto + texto con color semántico sobre pill gris |
+
+### 7.3 Iconos e ilustraciones
+
+- **Iconos:** `lucide-react`, siempre con `aria-hidden` si acompañan texto.
+  18–20px en filas y títulos de sección, 16px dentro de botones.
+- **Ilustraciones:** `components/illustrations/spot.tsx` (paquete, maleta, ruta,
+  identidad, notificaciones, pago, búsqueda, éxito, hub, seguridad). SVG planos
+  con clases de tokens; funcionan en tema oscuro. Úsalas en estados vacíos,
+  onboarding y cabeceras de sección, no como decoración repetida.
+- **Imágenes:** `public/buyer.png` y `public/bringo-traveler.png` (ilustración
+  plana en el azul de marca). Con `next/image`.
+
+## 7.4 Textos de la interfaz
+
+Microcopy profesional y convencional (regla de `~/.claude/CLAUDE.md`):
+
+- Títulos, etiquetas y botones **nombran la función o el dato**: «Pedidos»,
+  «Nuevo pedido», «Publicar viaje», «Fecha de llegada», «Estado».
+- Nada conversacional ni metafórico: no «Bienvenido de vuelta», «Ideas para tu
+  próximo pedido», «Pedirlo».
+- Descripciones de una línea, solo si aportan información para actuar.
+- El mismo verbo en todo el flujo: el botón «Publicar viaje» produce el aviso
+  «Viaje publicado».
+- Estados en minúscula inicial, sin mayúsculas sostenidas.
+
+## 7.5 Responsive
+
+- Móvil primero; rejillas de formulario a dos columnas desde `sm` (640px).
+- Navegación: barra superior en escritorio, barra inferior fija en móvil
+  (`AppShell`); en `/admin`, barra lateral en escritorio y panel lateral
+  (`Sheet`) en móvil.
+- Ninguna fila de acciones puede desbordar a 360px: usa `PageHeader`,
+  `FormActions` o `flex-wrap`.
+- Tablas: `Table` ya desplaza en horizontal; en móvil valora `ListCard`.
 
 ## 8. Tema oscuro
 
@@ -165,3 +243,7 @@ auditar el contraste de la paleta oscura antes.
       `code`), success
 - [ ] Contenedor `max-w-[1200px]` y `px-6` en las páginas de ancho completo
 - [ ] Toques táctiles de al menos 44px en móvil
+- [ ] Sin `className` que repita la altura de `Input` o `SelectTrigger`
+- [ ] Cabecera con `PageHeader`; listados con `ListCard`; vacíos con `EmptyState`
+- [ ] Revisada a 390px y a 1280px
+- [ ] Textos según §7.4

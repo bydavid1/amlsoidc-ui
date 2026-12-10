@@ -48,6 +48,7 @@
   --color-semantic-up: var(--semantic-up);
   --color-semantic-down: var(--semantic-down);
   --color-accent-yellow: var(--accent-yellow);
+  --color-primary-soft: var(--primary-soft);
 
   /* radios: inputs 12px · cards 24px · CTAs pill */
   --radius-sm: 8px;
@@ -104,6 +105,8 @@
   --semantic-up: #05b169;
   --semantic-down: #cf202f;
   --accent-yellow: #f4b000;
+  /* tinte del azul de acción: fondo de iconos, selección e información. NO es un color de acción */
+  --primary-soft: #eef3ff;
 }
 
 .dark {
@@ -131,6 +134,7 @@
   --hairline-soft: rgba(255, 255, 255, 0.08);
   --surface-soft: #16181c;
   --surface-strong: #16181c;
+  --primary-soft: rgba(0, 82, 255, 0.16);
 }
 
 @layer base {

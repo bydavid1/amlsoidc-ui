@@ -42,9 +42,11 @@ por construcción.
 
 ## Integración con la creación de encargo
 
-`recommended-products.tsx` se muestra dentro de `/comprar/nuevo`. Al elegir un
-producto, precarga el formulario (URL, nombre, precio, tamaño), que es exactamente
-el atajo que justifica la feature.
+`recommended-products.tsx` se muestra en `/comprar` como «Productos recomendados»
+(carrusel con scroll-snap en móvil, rejilla de tres columnas desde `sm`; icono
+por tamaño, sin imagen). «Crear pedido» abre `/comprar/nuevo` con la URL, el
+nombre y el precio precargados. El parámetro `size` se envía pero el formulario
+lo ignora: todo pedido se crea como `MEDIUM` (ver ficha de `orders`).
 
 Conecta con `product-resolver.ts` de `orders`: el producto recomendado ya trae los
 datos, así que se salta la heurística de resolución por URL.

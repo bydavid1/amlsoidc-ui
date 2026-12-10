@@ -466,13 +466,13 @@ export const useConfirmHubReception = adminMutation(
       travelerScore: vars.travelerScore,
       note: vars.note,
     }),
-  "Recepción en hub confirmada. El payout del viajero quedó liberado.",
+  "Recepción en hub confirmada. Pago al viajero liberado.",
   [["admin"]],
 );
 
 export const useMarkPayoutPaid = adminMutation(
   (paymentId: string) => apiPost(`/admin/payouts/${paymentId}/mark-paid`),
-  "Payout marcado como pagado.",
+  "Pago al viajero marcado como pagado.",
   [["admin", "payouts"]],
 );
 
@@ -514,13 +514,13 @@ export const useCreateRecommended = adminMutation(
     sizeCategory: string;
     originCountryId: string;
   }) => apiPost("/admin/recommended-products", vars),
-  "Producto publicado en la curaduría.",
+  "Producto recomendado publicado.",
   [["catalog"]],
 );
 
 export const useDeactivateRecommended = adminMutation(
   (id: string) => apiPost(`/admin/recommended-products/${id}/deactivate`),
-  "Producto retirado de la curaduría.",
+  "Producto recomendado retirado.",
   [["catalog"]],
 );
 
@@ -532,14 +532,14 @@ export const useSetActiveFlowSetting = adminMutation(
       | "BRINGO_PURCHASES_HUB_DELIVERY";
     reason?: string;
   }) => apiPost("/admin/settings/fulfillment-flow", vars),
-  "Flujo activo actualizado para nuevas órdenes.",
-  [["admin", "settings", "fulfillment-flow"], ["admin", "orders", "ALL"]],
+  "Flujo activo actualizado. Aplica a los pedidos nuevos.",
+  [["admin", "settings", "fulfillment-flow"], ["admin", "orders"]],
 );
 
 export const useRegisterProcurement = adminMutation(
   (orderId: string) => apiPost(`/admin/orders/${orderId}/register-procurement`),
-  "Compra registrada para la orden.",
-  [["admin", "orders", "ALL"]],
+  "Compra registrada.",
+  [["admin", "orders"], ["admin", "dashboard"]],
 );
 
 export const useRegisterTracking = adminMutation(
@@ -547,14 +547,14 @@ export const useRegisterTracking = adminMutation(
     apiPost(`/admin/orders/${vars.orderId}/register-tracking`, {
       trackingNumber: vars.trackingNumber,
     }),
-  "Tracking registrado.",
-  [["admin", "orders", "ALL"]],
+  "Número de guía registrado.",
+  [["admin", "orders"], ["admin", "dashboard"]],
 );
 
 export const useDispatchToBuyer = adminMutation(
   (orderId: string) => apiPost(`/admin/orders/${orderId}/dispatch-to-buyer`),
   "Despacho al comprador registrado.",
-  [["admin", "orders", "ALL"]],
+  [["admin", "orders"], ["admin", "dashboard"]],
 );
 
 export const useDecideKycCase = adminMutation(

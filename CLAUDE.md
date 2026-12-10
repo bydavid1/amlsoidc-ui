@@ -61,7 +61,9 @@ completa y flujo de trabajo en [`.claude/README.md`](.claude/README.md).
 | Gatear una ruta de `/admin` sin entrada en la barra lateral | El layout la trataría como `ADMIN`; añádela a `HIDDEN_SECTIONS` con el rol del `@Roles(...)` del backend |
 | Seguir un texto de la UI como especificación | El copy se corrigió (R-27), pero la autoridad es `docs/plataforma/00-plataforma.md` |
 | Seguir `docs/PLAN.md` como especificación | Parcialmente vigente; excluía el Admin, que existe |
-| Editar un componente de `components/ui/` | Es código generado de shadcn; se pierde al regenerar |
+| Editar un componente de `components/ui/` | Es código generado de shadcn, pero **alineado a mano con los tokens** el 2026-12-10 (alturas, radios, texto): si lo regeneras, reaplica las medidas de `06-design-system.md` §7.1 |
+| Pasar `h-12`, `w-full` o `rounded-[12px]` a `Input`/`SelectTrigger` | Ya los traen. Una altura por `data-[size]` gana en especificidad a un `h-*` por `className`: así se vieron los selects delgados junto a inputs altos |
+| Montar una pantalla sin los componentes de composición | `PageHeader`, `FormSection`, `ListCard`, `EmptyState`, `ErrorState` (ver `06-design-system.md` §7.2) |
 
 ## Huecos abiertos que hay que tener presentes
 
@@ -75,7 +77,7 @@ completa y flujo de trabajo en [`.claude/README.md`](.claude/README.md).
 ## Estado de las pruebas
 
 Vitest 3, entorno `node` (`vitest.config.mts`), ficheros `src/**/*.test.ts`:
-`order-status.test.ts`, `auth/schemas.test.ts`, `notifications/describe.test.ts`.
+45 pruebas en 8 ficheros (lista en `docs/proyecto/01-estado-actual.md` §Pruebas).
 Solo funciones puras: si la lógica que cambias está en un componente, sácala a un
 módulo sin React para poder probarla.
 

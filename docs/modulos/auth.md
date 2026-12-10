@@ -17,7 +17,7 @@ Ficheros: `src/features/auth/**`, `src/app/(auth)/**`.
 | `components/login-form.tsx` | Formulario de login |
 | `components/register-form.tsx` | Formulario de registro: correo, contraseña y documento de identidad (país de emisión, tipo, número) |
 | `schemas.test.ts` | Pruebas unitarias de `registerFormSchema` y `toRegisterInput` |
-| `components/profile-form.tsx` | Nombre + teléfono |
+| `components/profile-form.tsx` | Nombre + teléfono en un `FormSection` de dos columnas; prop `submitLabel` (en `/onboarding`: «Guardar y continuar») |
 
 ## Endpoints que consume
 
@@ -28,6 +28,11 @@ Ficheros: `src/features/auth/**`, `src/app/(auth)/**`.
 | GET | `/auth/me` |
 | POST | `/auth/logout` |
 | PATCH | `/users/me` (desde `profile-form`) |
+
+`/cuenta` (2026-12-10): `PageHeader`, aviso de perfil incompleto, `ProfileForm` y
+«Información de la cuenta» en `DetailList` (correo, perfiles con enlace a
+`/onboarding` si falta alguno, estado). Incluye **Cerrar sesión**, que en móvil no
+existía en ninguna otra parte (el menú de usuario del `AppShell` solo se ve desde `md`).
 
 El refresh (`POST /auth/refresh`) lo gestiona el cliente HTTP, no esta feature.
 El selector de país del registro consume `GET /countries` a través de

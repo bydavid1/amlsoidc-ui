@@ -40,6 +40,27 @@ Fecha de la foto: **2026-12-10**. Leyenda:
 | R-47 | Contraseña de 8 a 128 caracteres en registro y login (antes 72) |
 | R-21 | Documentado: rotación condicional del refresh; la UI nunca reenvía un token consumido (relee dentro del lock) |
 | R-06/R-45 | El backend pagina todos los listados; la UI sigue mostrando solo la primera página fuera de `/orders` y `/trips` (deuda de UI) |
+| R-50 | El parámetro `next` de `/login` y `/onboarding` solo acepta rutas internas (`lib/safe-redirect.ts`) |
+| — | Fechas de día (`arrivalDate`, `neededBy`) formateadas en UTC con `formatDay` (`lib/dates.ts`): antes mostraban el día anterior en zonas UTC−n |
+
+### Rediseño de la interfaz (2026-12-10, rama `feat/rediseno-ui`)
+
+Solo presentación y textos: rutas, hooks, esquemas y llamadas a la API sin cambios.
+Medidas y reglas en [`06-design-system.md`](06-design-system.md) §6–§7.
+
+| Área | Cambio |
+|------|--------|
+| Primitivos | Inputs, selects y textareas a 48px con radio de 12px; botones a 44px. Corregidos los selects delgados (la altura por `data-[size]` ganaba en especificidad). Nuevos: `table`, `tabs`, `alert`, `sheet`, `password-input` |
+| Composición | `PageContainer`, `PageHeader`, `FormSection`/`FormActions`, `ListCard`/`ListRow`, `StatCard`, `DetailList`, `EmptyState`, `ErrorState`, `ListSkeleton`, `IconTile` |
+| Ilustraciones | 10 ilustraciones SVG con clases de tokens (`components/illustrations/spot.tsx`) para estados vacíos y activación de perfiles |
+| Navegación | Iconos en la cabecera; barra inferior fija en móvil (Comprar, Viajar, Notificaciones, Cuenta); `/cuenta` incluye «Cerrar sesión» |
+| Autenticación | Panel lateral con imagen, secciones con icono, mostrar/ocultar contraseña |
+| Comprador | Lista en una tarjeta con icono por tamaño; nuevo pedido en 3 pasos; detalle a dos columnas; confirmación al cancelar |
+| Viajero | Pestañas con icono, viajes con ruta y fecha, pasos del encargo, KYC por pasos |
+| Operación | Barra lateral agrupada desde `xl` y menú lateral (`Sheet`) por debajo; tablas desde `lg` y lista con acción en móvil; secciones renombradas (Pedidos, Finanzas, Pagos y reembolsos, Disputas, Verificación KYC, Documentos bloqueados, Usuarios, Configuración, Productos recomendados, Equipo) |
+| Textos | Microcopy funcional: «Listo para entrega» (antes «En poder de Bringo»), «Guía registrada» (antes «Tracking registrado»), «Pago al viajero» (antes «payout»), rol «Administrador» |
+| Páginas de sistema | `not-found.tsx` y `error.tsx` propios |
+| Consultas | Registrar compra, guía y despacho en `/admin` invalidan `["admin","orders"]` (lista, filtros y detalle) y el resumen |
 
 ---
 
@@ -64,7 +85,7 @@ Fecha de la foto: **2026-12-10**. Leyenda:
 |------|--------|------|
 | `/onboarding` | ✅ | Dos pasos: completar perfil (nombre + teléfono) y activar perfiles |
 | `/comprar` | ✅ | Lista de pedidos con filtro por estado (incluye `EXPIRED`) y paginación infinita real |
-| `/comprar/nuevo` | ✅ | Formulario con resolución de producto por URL, cotización en vivo y catálogo recomendado |
+| `/comprar/nuevo` | ⚠️ | Formulario en 3 pasos con resolución de producto por URL, cotización en vivo y catálogo recomendado. **Envía siempre tamaño `MEDIUM`**: no hay selector y no toma el tamaño del producto recomendado |
 | `/comprar/[orderId]` | ✅ | Detalle con stepper, timeline, viajero (sin contacto ni dirección), pago y acciones |
 | `/comprar/[orderId]/pago-sandbox` | ✅ | Checkout simulado sobre `sandbox-confirm` autenticado (R-01) |
 | `/viajar` | ✅ | Lista de viajes con paginación infinita real |
@@ -72,7 +93,7 @@ Fecha de la foto: **2026-12-10**. Leyenda:
 | `/viajar/[tripId]/encargos` | ✅ | Descubrimiento y reclamo de encargos del viaje |
 | `/viajar/encargos` | ⚠️ | Encargos en curso del viajero. **Solo la primera página**: la API pagina (`meta.nextCursor`), la UI no (→ R-06) |
 | `/verificacion` | ✅ | KYC del viajero: estado del expediente, envío, reenvío tras `RETRY_REQUESTED` y nueva verificación tras `REJECTED` |
-| `/cuenta` | ⚠️ | Perfil editable. No muestra el estado del expediente KYC |
+| `/cuenta` | ⚠️ | Perfil editable y cierre de sesión (accesible en móvil). No muestra el estado del expediente KYC |
 | `/notificaciones` | ⚠️ | Bandeja con los cuatro estados. **Solo las 50 más recientes**: la API pagina, la UI no |
 
 ### Consola de operación (`(admin)`) — requiere un rol de equipo
@@ -162,9 +183,12 @@ Códigos con tratamiento explícito:
 
 ## Pruebas
 
-Vitest 3 (`npm test`), entorno `node`, `src/**/*.test.ts`. **26 pruebas
-unitarias** en 3 ficheros: `order-status.test.ts` (10),
-`auth/schemas.test.ts` (8) y `notifications/describe.test.ts` (8).
+Vitest 3 (`npm test`), entorno `node`, `src/**/*.test.ts`. **45 pruebas
+unitarias** en 8 ficheros: `order-status.test.ts` (10),
+`auth/schemas.test.ts` (8), `notifications/describe.test.ts` (8),
+`orders/components/order-format.test.ts` (6), `admin/components/admin-format.test.ts` (5),
+`assignments/components/traveler-steps.test.ts` (4), `lib/safe-redirect.test.ts` (3) y
+`lib/dates.test.ts` (1).
 
 No hay pruebas de componentes ni e2e. CI (`.github/workflows/ci.yml`) ejecuta
 `npm run lint`, `npx tsc --noEmit` y `npm test` en cada push a `main` y en cada

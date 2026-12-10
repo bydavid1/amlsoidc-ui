@@ -21,6 +21,18 @@ const ORDER_STATUS_TEXT: Record<string, string> = {
 };
 
 /**
+ * Estado destino de un `ORDER_STATUS_CHANGED`, sin el prefijo `fulfillment:`
+ * de los sub-flujos. `null` para cualquier otro tipo o si falta el dato.
+ * Lo usa también la bandeja para elegir el icono de cada fila.
+ */
+export function notificationOrderState(n: NotificationLike): string | null {
+  if (n.type !== "ORDER_STATUS_CHANGED") return null;
+  const to = str(n.payload.to);
+  if (!to) return null;
+  return to.startsWith("fulfillment:") ? to.slice("fulfillment:".length) : to;
+}
+
+/**
  * Traducción del evento a texto + destino de navegación.
  * Sin dependencias de React para poder probarla en aislamiento.
  */
@@ -36,8 +48,7 @@ export function describeNotification(n: NotificationLike): { text: string; href:
       };
     }
     case "ORDER_STATUS_CHANGED": {
-      const to = str(n.payload.to) ?? "";
-      const state = to.startsWith("fulfillment:") ? to.slice("fulfillment:".length) : to;
+      const state = notificationOrderState(n) ?? "";
       return {
         text: ORDER_STATUS_TEXT[state] ?? `Estado del pedido actualizado: ${statusLabel(state)}.`,
         href: orderHref,

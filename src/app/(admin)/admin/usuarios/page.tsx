@@ -1,31 +1,34 @@
 "use client";
 
-import { ArrowRight, Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Badge } from "@/components/ui/badge";
+import { ListCard, ListRow } from "@/components/data/list-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { SearchIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { IdentityDocumentType, useAdminUsers } from "@/features/admin/api";
-import { DOCUMENT_TYPE_OPTIONS } from "@/features/admin/kyc-format";
+import { formatDate, personLabel, roleLabel } from "@/features/admin/components/admin-format";
+import {
+  PersonAvatar,
+  RoleBadges,
+  TableCard,
+  UserStatusBadge,
+} from "@/features/admin/components/admin-ui";
+import {
+  DocumentFields,
+  type DocumentForm,
+  EMPTY_DOCUMENT,
+} from "@/features/admin/components/document-fields";
 
-interface DocumentSearch {
-  countryIso2: string;
-  type: IdentityDocumentType | "";
-  number: string;
-}
-
-const EMPTY_DOCUMENT: DocumentSearch = { countryIso2: "", type: "", number: "" };
+type DocumentSearch = DocumentForm;
 
 function isCompleteDocument(
   doc: DocumentSearch,
@@ -42,142 +45,154 @@ export default function AdminUsersPage() {
     [document],
   );
   const users = useAdminUsers(documentParams ? "" : q, documentParams);
+  const hasDocumentInput = Boolean(document.countryIso2 || document.type || document.number);
+
+  function clearAll() {
+    setQ("");
+    setDocument(EMPTY_DOCUMENT);
+  }
 
   return (
-    <div className="space-y-6">
-      <h1 className="display-sm text-ink">Usuarios</h1>
+    <PageContainer>
+      <PageHeader title="Usuarios" />
 
-      <Card className="rounded-[16px] border-hairline bg-background shadow-none">
-        <CardContent className="space-y-4 px-5 py-4">
-          <div className="relative max-w-md">
-            <Search className="absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Buscar por email, nombre o teléfono"
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setDocument(EMPTY_DOCUMENT);
-              }}
-              disabled={Boolean(documentParams)}
-              className="h-12 rounded-full bg-background pl-11"
-            />
+      <section aria-label="Búsqueda de usuarios" className="rounded-[24px] border border-hairline bg-card p-5 sm:p-6">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-8">
+          <div className="space-y-2">
+            <Label htmlFor="user-search">Nombre, correo o teléfono</Label>
+            <div className="relative">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                id="user-search"
+                type="search"
+                value={q}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  setDocument(EMPTY_DOCUMENT);
+                }}
+                disabled={Boolean(documentParams)}
+                className="pl-11"
+              />
+            </div>
           </div>
 
-          <div className="space-y-2">
-            <p className="caption-strong uppercase text-body-text">
-              O buscar por documento (coincidencia exacta)
-            </p>
-            <div className="flex flex-wrap items-end gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="doc-country" className="caption text-body-text">
-                  País (ISO-2)
-                </Label>
-                <Input
-                  id="doc-country"
-                  value={document.countryIso2}
-                  onChange={(e) =>
-                    setDocument((prev) => ({
-                      ...prev,
-                      countryIso2: e.target.value.toUpperCase().slice(0, 2),
-                    }))
-                  }
-                  placeholder="SV"
-                  maxLength={2}
-                  className="h-10 w-24 rounded-full uppercase"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="doc-type" className="caption text-body-text">
-                  Tipo
-                </Label>
-                <Select
-                  value={document.type}
-                  onValueChange={(value) =>
-                    setDocument((prev) => ({ ...prev, type: value as IdentityDocumentType }))
-                  }
-                >
-                  <SelectTrigger id="doc-type" className="h-10 w-[220px] rounded-full">
-                    <SelectValue placeholder="Tipo de documento" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DOCUMENT_TYPE_OPTIONS.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="doc-number" className="caption text-body-text">
-                  Número
-                </Label>
-                <Input
-                  id="doc-number"
-                  value={document.number}
-                  onChange={(e) => setDocument((prev) => ({ ...prev, number: e.target.value }))}
-                  placeholder="Número de documento"
-                  className="h-10 w-[220px] rounded-full"
-                />
-              </div>
-              {(document.countryIso2 || document.type || document.number) && (
-                <Button
-                  variant="ghost"
-                  className="h-10 rounded-full px-4 text-body-text"
-                  onClick={() => setDocument(EMPTY_DOCUMENT)}
-                >
-                  Limpiar
+          <fieldset className="space-y-3 border-t border-hairline-soft pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-8">
+            <legend className="sr-only">Documento</legend>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium text-ink">Documento (coincidencia exacta)</p>
+              {hasDocumentInput && (
+                <Button variant="ghost" size="sm" className="text-body-text" onClick={() => setDocument(EMPTY_DOCUMENT)}>
+                  <X aria-hidden /> Limpiar
                 </Button>
               )}
             </div>
-          </div>
-        </CardContent>
-      </Card>
+            <div className="grid gap-5 sm:grid-cols-[120px_minmax(0,1fr)_minmax(0,1fr)]">
+              <DocumentFields idPrefix="doc" value={document} onChange={setDocument} />
+            </div>
+          </fieldset>
+        </div>
+      </section>
 
       {users.isLoading ? (
-        <Skeleton className="h-48 w-full rounded-[16px]" />
+        <ListSkeleton rows={5} />
+      ) : users.isError ? (
+        <ErrorState title="No se pudieron cargar los usuarios" onRetry={() => void users.refetch()} />
+      ) : (users.data ?? []).length === 0 ? (
+        <EmptyState
+          illustration={<SearchIllustration />}
+          title="Sin resultados"
+          description="Ningún usuario coincide con la búsqueda."
+          action={
+            q || hasDocumentInput ? (
+              <Button variant="outline" onClick={clearAll}>
+                Limpiar búsqueda
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
-        <div className="space-y-2">
-          {users.data?.map((u) => (
-            <Card key={u.id} className="rounded-[16px] border-hairline bg-background shadow-none">
-              <CardContent className="flex flex-wrap items-center justify-between gap-4 px-6 py-4">
-                <div className="min-w-0">
-                  <p className="title-sm truncate text-ink">
-                    {u.firstName ?? "(sin nombre)"}{" "}
-                    <span className="body-sm font-normal text-body-text">{u.email}</span>
-                  </p>
-                  <p className="caption text-body-text">
-                    {u.phone && (
-                      <span className="number-display !text-[12px]">{u.phone} · </span>
-                    )}
-                    {u.roles.length > 0 ? u.roles.join(", ") : "sin roles"}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Badge
-                    className={
-                      u.status === "ACTIVE"
-                        ? "rounded-full bg-surface-strong caption-strong text-semantic-up"
-                        : "rounded-full bg-surface-strong caption-strong text-semantic-down"
-                    }
-                  >
-                    {u.status === "ACTIVE" ? "Activo" : "Suspendido"}
-                  </Badge>
-                  <Link
-                    href={`/admin/usuarios/${u.id}`}
-                    className="inline-flex items-center gap-1 caption-strong text-primary"
-                  >
-                    Ver perfil <ArrowRight className="size-3.5" />
-                  </Link>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-          {users.data?.length === 0 && (
-            <p className="body-md text-body-text">Sin resultados.</p>
-          )}
-        </div>
+        <>
+          <TableCard className="hidden lg:block">
+            <Table className="min-w-[880px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Usuario</TableHead>
+                  <TableHead>Teléfono</TableHead>
+                  <TableHead>Roles</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead>Fecha de alta</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {users.data?.map((u) => {
+                  const name = personLabel(u.firstName, u.email);
+                  return (
+                    <TableRow key={u.id}>
+                      <TableCell className="max-w-[320px]">
+                        <div className="flex items-center gap-3">
+                          <PersonAvatar name={name} />
+                          <div className="min-w-0">
+                            <Link
+                              href={`/admin/usuarios/${u.id}`}
+                              className="block truncate font-medium text-ink hover:text-primary hover:underline"
+                            >
+                              {u.firstName ?? "Sin nombre"}
+                            </Link>
+                            <p className="caption truncate text-body-text">{u.email}</p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {u.phone ? (
+                          <span className="number-display text-sm text-body-text">{u.phone}</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <RoleBadges roles={u.roles} />
+                      </TableCell>
+                      <TableCell>
+                        <UserStatusBadge status={u.status} />
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-body-text">{formatDate(u.createdAt)}</TableCell>
+                      <TableCell className="text-right">
+                        <Button asChild size="sm" variant="outline">
+                          <Link href={`/admin/usuarios/${u.id}`}>Ver ficha</Link>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </TableCard>
+          <ListCard className="lg:hidden">
+            {users.data?.map((u) => {
+              const name = personLabel(u.firstName, u.email);
+              return (
+                <ListRow
+                  key={u.id}
+                  href={`/admin/usuarios/${u.id}`}
+                  leading={<PersonAvatar name={name} className="size-11" />}
+                  title={u.firstName ?? "Sin nombre"}
+                  meta={
+                    <>
+                      <span className="block truncate">{u.email}</span>
+                      <span className="block">{u.roles.length > 0 ? u.roles.map(roleLabel).join(", ") : "Sin roles"}</span>
+                    </>
+                  }
+                  trailing={<UserStatusBadge status={u.status} />}
+                />
+              );
+            })}
+          </ListCard>
+        </>
       )}
-    </div>
+    </PageContainer>
   );
 }

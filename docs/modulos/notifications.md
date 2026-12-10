@@ -50,8 +50,16 @@ conversacional (actualizado 2026-12-10):
 Antes, `IN_TRANSIT` decía "va en camino a El Salvador" con el país cableado; se
 retiró. Cubierta por `describe.test.ts` (8 casos).
 
-La bandeja (`/notificaciones`) cubre los cuatro estados: skeleton, vacío, error
-con **Reintentar**, y lista.
+`notificationOrderState(n)` (también en `describe.ts`) extrae el estado destino
+sin el prefijo `fulfillment:`; lo usan `describeNotification` y la bandeja.
+
+La bandeja (`/notificaciones`) cubre los cuatro estados: `ListSkeleton`,
+`EmptyState` con `BellIllustration` («Sin notificaciones», enlace a pedidos o
+viajes según el rol), `ErrorState` con **Reintentar**, y lista en `ListCard`
+(2026-12-10): icono lucide por tipo y por estado destino, no leídas con punto
+azul y texto en negrita, fecha relativa la última semana y corta después, y
+aviso «Últimas 50 notificaciones» cuando se llega al límite. Pulsar una fila
+sigue marcándola como leída y navegando a su destino.
 
 ## Deuda y riesgos
 

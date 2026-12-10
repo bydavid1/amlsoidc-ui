@@ -2,23 +2,31 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowLeft, Star } from "lucide-react";
+import { ClipboardCheck, History, Info, Receipt, Route, Star } from "lucide-react";
+import { DetailItem, DetailList } from "@/components/data/detail-list";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { SearchIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
 import { OrderStatusBadge } from "@/components/status/order-status-badge";
 import { OrderTimeline } from "@/components/status/order-timeline";
 import { OrderStatus, statusLabel } from "@/components/status/order-status";
 import { StatusStepper } from "@/components/status/status-stepper";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useAdminOrder,
@@ -27,13 +35,16 @@ import {
   useRegisterProcurement,
   useRegisterTracking,
 } from "@/features/admin/api";
+import { SIZE_UI, SizeCategory } from "@/features/orders/schemas";
+import { ApiError } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
+import { flowDescription, flowLabel, formatDateTime, formatMoney } from "./admin-format";
+import { SectionCard } from "./admin-ui";
 
-function flowLabel(flowType: string): string {
-  if (flowType === "TRAVELER_PURCHASES_PRODUCT") return "A";
-  if (flowType === "BRINGO_PURCHASES_DIRECT_DELIVERY") return "B";
-  if (flowType === "BRINGO_PURCHASES_HUB_DELIVERY") return "C";
-  return flowType;
+const BACK = { href: "/admin/operacion", label: "Pedidos" };
+
+function sizeLabel(size: string): string {
+  return size in SIZE_UI ? SIZE_UI[size as SizeCategory].label : size;
 }
 
 function HubReceptionDialog({ orderId, productName }: { orderId: string; productName: string }) {
@@ -44,41 +55,76 @@ function HubReceptionDialog({ orderId, productName }: { orderId: string; product
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="h-11 rounded-full px-5 font-semibold">Confirmar recepción en punto Bringo</Button>
+        <Button>Confirmar recepción en hub</Button>
       </DialogTrigger>
-      <DialogContent className="rounded-[24px] sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="title-lg text-ink">Recepción en punto Bringo</DialogTitle>
-          <DialogDescription className="body-md text-body-text">
-            {productName} — confirma llegada al hub y, si aplica, puntúa al viajero.
-          </DialogDescription>
+          <DialogTitle>Confirmar recepción en hub</DialogTitle>
+          <DialogDescription>{productName}</DialogDescription>
         </DialogHeader>
-        <div className="flex justify-center gap-2 py-2">
-          {[1, 2, 3, 4, 5].map((v) => (
-            <button key={v} type="button" onClick={() => setScore(v === score ? 0 : v)}>
-              <Star
-                className={cn(
-                  "size-8",
-                  score >= v ? "fill-accent-yellow text-accent-yellow" : "text-hairline",
-                )}
-              />
-            </button>
-          ))}
-        </div>
-        <Button
-          className="h-12 w-full rounded-full font-semibold"
-          disabled={confirm.isPending}
-          onClick={() =>
-            confirm.mutate(
-              { orderId, travelerScore: score || undefined },
-              { onSuccess: () => setOpen(false) },
-            )
-          }
-        >
-          {confirm.isPending ? "Confirmando…" : "Confirmar recepción"}
-        </Button>
+        <Alert variant="info">
+          <Info />
+          <AlertDescription>
+            El pedido pasa a «{statusLabel("READY_FOR_DELIVERY")}» y se libera el pago al viajero.
+          </AlertDescription>
+        </Alert>
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium text-ink">Calificación del viajero (opcional)</legend>
+          <div className="flex gap-1">
+            {[1, 2, 3, 4, 5].map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-label={`${v} de 5`}
+                aria-pressed={score >= v}
+                onClick={() => setScore(v === score ? 0 : v)}
+                className="inline-flex size-11 items-center justify-center rounded-full outline-none transition-colors hover:bg-surface-soft focus-visible:ring-4 focus-visible:ring-primary/20"
+              >
+                <Star
+                  aria-hidden
+                  className={cn(
+                    "size-7",
+                    score >= v ? "fill-accent-yellow text-accent-yellow" : "text-hairline",
+                  )}
+                />
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Cancelar</Button>
+          </DialogClose>
+          <Button
+            disabled={confirm.isPending}
+            onClick={() =>
+              confirm.mutate(
+                { orderId, travelerScore: score || undefined },
+                { onSuccess: () => setOpen(false) },
+              )
+            }
+          >
+            {confirm.isPending ? "Confirmando…" : "Confirmar recepción"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <PageContainer size="medium">
+      <div aria-busy aria-label="Cargando" className="space-y-8">
+        <div className="space-y-3">
+          <Skeleton className="h-5 w-24" />
+          <Skeleton className="h-9 w-2/3 max-w-sm" />
+          <Skeleton className="h-5 w-48" />
+        </div>
+        <Skeleton className="h-40 w-full rounded-[24px]" />
+        <Skeleton className="h-48 w-full rounded-[24px]" />
+      </div>
+    </PageContainer>
   );
 }
 
@@ -124,23 +170,29 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
   }, [order]);
 
   if (query.isLoading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-64 rounded-full" />
-        <Skeleton className="h-32 w-full rounded-[24px]" />
-        <Skeleton className="h-80 w-full rounded-[24px]" />
-      </div>
-    );
+    return <DetailSkeleton />;
   }
 
   if (query.isError || !order) {
+    const notFound = query.error instanceof ApiError && query.error.status === 404;
     return (
-      <div className="space-y-4 py-12 text-center">
-        <p className="body-md text-semantic-down">No encontramos esta orden.</p>
-        <Button asChild variant="secondary" className="rounded-full">
-          <Link href="/admin/operacion">Volver a operación</Link>
-        </Button>
-      </div>
+      <PageContainer size="medium">
+        <PageHeader back={BACK} title="Pedido" />
+        {notFound || !query.isError ? (
+          <EmptyState
+            illustration={<SearchIllustration />}
+            title="Pedido no encontrado"
+            description="El pedido no existe o fue eliminado."
+            action={
+              <Button asChild variant="outline">
+                <Link href={BACK.href}>Ver pedidos</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <ErrorState title="No se pudo cargar el pedido" onRetry={() => void query.refetch()} />
+        )}
+      </PageContainer>
     );
   }
 
@@ -151,86 +203,70 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
     actions.canRegisterTracking ||
     actions.canConfirmHubReception ||
     actions.canDispatchToBuyer;
+  const route = flowDescription(order.flowType);
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-4">
-        <Link
-          href="/admin/operacion"
-          className="inline-flex items-center gap-1 body-sm font-medium text-body-text hover:text-ink"
-        >
-          <ArrowLeft className="size-4" /> Cola de operación
-        </Link>
+    <PageContainer size="medium">
+      <PageHeader
+        back={BACK}
+        title={order.productName}
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <OrderStatusBadge status={order.fulfillmentStatus ?? order.status} />
+            <span>{flowLabel(order.flowType)}</span>
+          </span>
+        }
+      />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="display-sm text-ink">{order.productName}</h1>
-          <OrderStatusBadge status={order.fulfillmentStatus ?? order.status} />
-        </div>
+      <SectionCard title="Progreso" icon={Route}>
+        <StatusStepper status={order.status as OrderStatus} fulfillmentStatus={order.fulfillmentStatus} />
+      </SectionCard>
 
-        <p className="body-sm text-body-text">
-          Flujo {flowLabel(order.flowType)} · Paso actual: {statusLabel(order.flowStep)}
-        </p>
-      </div>
-
-      <Card className="rounded-[24px] border-hairline shadow-none">
-        <CardContent className="p-8">
-          <StatusStepper
-            status={order.status as OrderStatus}
-            fulfillmentStatus={order.fulfillmentStatus}
-          />
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-[24px] border-hairline shadow-none">
-        <CardContent className="space-y-4 p-8">
-          <h2 className="title-md text-ink">Acciones operativas</h2>
-          <Separator className="bg-hairline-soft" />
-
+      <SectionCard title="Acciones operativas" icon={ClipboardCheck}>
+        <div className="space-y-4">
           {isFlowA && (
-            <p className="body-md text-body-text">
-              Flujo A: solo lectura para operación. La compra y pasos logísticos los ejecuta el
-              viajero.
-            </p>
+            <Alert variant="neutral">
+              <Info />
+              <AlertDescription>
+                Flujo A: solo lectura para Operaciones. La compra y los pasos logísticos los registra el
+                viajero.
+              </AlertDescription>
+            </Alert>
           )}
 
           {!isFlowA && !hasAnyAction && (
-            <p className="body-md text-body-text">
-              Esta orden no tiene acciones disponibles en este paso.
-            </p>
+            <p className="body-sm text-body-text">Sin acciones disponibles en el estado actual.</p>
           )}
 
-          <div className="flex flex-wrap items-center gap-3">
-            {actions.canRegisterProcurement && (
-              <Button
-                className="h-11 rounded-full px-5 font-semibold"
-                disabled={registerProcurement.isPending}
-                onClick={() => registerProcurement.mutate(order.id)}
-              >
-                {registerProcurement.isPending ? "Registrando…" : "Registrar compra"}
-              </Button>
-            )}
+          {(actions.canRegisterProcurement || actions.canDispatchToBuyer || actions.canConfirmHubReception) && (
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              {actions.canRegisterProcurement && (
+                <Button
+                  disabled={registerProcurement.isPending}
+                  onClick={() => registerProcurement.mutate(order.id)}
+                >
+                  {registerProcurement.isPending ? "Registrando…" : "Registrar compra"}
+                </Button>
+              )}
 
-            {actions.canDispatchToBuyer && (
-              <Button
-                variant="secondary"
-                className="h-11 rounded-full px-5 font-semibold"
-                disabled={dispatchToBuyer.isPending}
-                onClick={() => dispatchToBuyer.mutate(order.id)}
-              >
-                {dispatchToBuyer.isPending
-                  ? "Registrando…"
-                  : "Marcar despachado hacia comprador"}
-              </Button>
-            )}
+              {actions.canDispatchToBuyer && (
+                <Button
+                  disabled={dispatchToBuyer.isPending}
+                  onClick={() => dispatchToBuyer.mutate(order.id)}
+                >
+                  {dispatchToBuyer.isPending ? "Registrando…" : "Registrar despacho al comprador"}
+                </Button>
+              )}
 
-            {actions.canConfirmHubReception && (
-              <HubReceptionDialog orderId={order.id} productName={order.productName} />
-            )}
-          </div>
+              {actions.canConfirmHubReception && (
+                <HubReceptionDialog orderId={order.id} productName={order.productName} />
+              )}
+            </div>
+          )}
 
           {actions.canRegisterTracking && (
             <form
-              className="flex max-w-xl flex-wrap items-center gap-3"
+              className="space-y-2"
               onSubmit={(event) => {
                 event.preventDefault();
                 const value = trackingNumber.trim();
@@ -241,65 +277,71 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                 );
               }}
             >
-              <Input
-                value={trackingNumber}
-                onChange={(event) => setTrackingNumber(event.target.value)}
-                placeholder="Número de guía"
-                className="h-11 min-w-[260px] rounded-full"
-              />
-              <Button
-                type="submit"
-                className="h-11 rounded-full px-5 font-semibold"
-                disabled={registerTracking.isPending || trackingNumber.trim().length < 3}
-              >
-                {registerTracking.isPending ? "Registrando…" : "Registrar tracking"}
-              </Button>
+              <Label htmlFor="tracking-number">Número de guía</Label>
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <Input
+                  id="tracking-number"
+                  value={trackingNumber}
+                  onChange={(event) => setTrackingNumber(event.target.value)}
+                  placeholder="1Z999AA10123456784"
+                  autoComplete="off"
+                  className="sm:max-w-sm"
+                />
+                <Button
+                  type="submit"
+                  size="lg"
+                  disabled={registerTracking.isPending || trackingNumber.trim().length < 3}
+                >
+                  {registerTracking.isPending ? "Registrando…" : "Registrar guía"}
+                </Button>
+              </div>
             </form>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="space-y-4 p-8">
-            <h2 className="title-md text-ink">Detalle operativo</h2>
-            <Separator className="bg-hairline-soft" />
-            <dl className="space-y-3">
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Comprador</dt>
-                <dd className="body-sm font-semibold text-ink">{order.buyerEmail}</dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Viajero</dt>
-                <dd className="body-sm font-semibold text-ink">{traveler}</dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Flujo</dt>
-                <dd className="body-sm font-semibold text-ink">{flowLabel(order.flowType)}</dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Paso</dt>
-                <dd className="body-sm font-semibold text-ink">{statusLabel(order.flowStep)}</dd>
-              </div>
-            </dl>
-          </CardContent>
-        </Card>
+        <SectionCard title="Datos del pedido" icon={Info}>
+          <DetailList>
+            <DetailItem label="Comprador">{order.buyerEmail}</DetailItem>
+            <DetailItem label="Viajero">{traveler}</DetailItem>
+            <DetailItem label="Flujo">
+              {flowLabel(order.flowType)}
+              {route && <span className="caption mt-0.5 block text-body-text">{route}</span>}
+            </DetailItem>
+            <DetailItem label="Estado actual">{statusLabel(order.flowStep)}</DetailItem>
+            <DetailItem label="Tamaño">{sizeLabel(order.sizeCategory)}</DetailItem>
+            <DetailItem label="Fecha de creación">{formatDateTime(order.createdAt)}</DetailItem>
+          </DetailList>
+        </SectionCard>
 
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="space-y-4 p-8">
-            <h2 className="title-md text-ink">Historial</h2>
-            <Separator className="bg-hairline-soft" />
-            {order.timeline.length === 0 ? (
-              <p className="body-sm text-body-text">
-                Historial no disponible en esta respuesta. Si acabas de actualizar backend,
-                reinicia el servicio para habilitar el endpoint de detalle admin.
-              </p>
-            ) : (
-              <OrderTimeline entries={order.timeline} />
-            )}
-          </CardContent>
-        </Card>
+        <SectionCard title="Desglose" icon={Receipt}>
+          <DetailList>
+            <DetailItem label="Precio estimado">
+              <span className="number-display text-sm">{formatMoney(order.estimatedPriceAmount)}</span>
+            </DetailItem>
+            <DetailItem label="Pago al viajero">
+              <span className="number-display text-sm">{formatMoney(order.travelerRewardAmount)}</span>
+            </DetailItem>
+            <DetailItem label="Comisión">
+              <span className="number-display text-sm">{formatMoney(order.platformFeeAmount)}</span>
+            </DetailItem>
+            <DetailItem label="Total del comprador">
+              <span className="number-display text-sm font-semibold">
+                {formatMoney(order.buyerTotalAmount)}
+              </span>
+            </DetailItem>
+          </DetailList>
+        </SectionCard>
       </div>
-    </div>
+
+      <SectionCard title="Historial" icon={History}>
+        {order.timeline.length === 0 ? (
+          <p className="body-sm text-body-text">Sin eventos registrados.</p>
+        ) : (
+          <OrderTimeline entries={order.timeline} />
+        )}
+      </SectionCard>
+    </PageContainer>
   );
 }

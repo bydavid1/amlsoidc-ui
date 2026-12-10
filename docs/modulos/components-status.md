@@ -26,7 +26,7 @@ lo que hace que la app cuente **una** historia.
 | `ASSIGNED` | "Viajero asignado" | progreso |
 | `SOURCING` | "En preparación" | progreso |
 | `IN_TRANSIT` | "En camino" | progreso |
-| `READY_FOR_DELIVERY` | "En poder de la Plataforma" | progreso |
+| `READY_FOR_DELIVERY` | "Listo para entrega" | progreso |
 | `DELIVERED` | "Entregado" | éxito |
 | `COMPLETED` | "Completado" | éxito |
 | `DELIVERY_FAILED` | "Entrega fallida" | peligro |
@@ -35,7 +35,7 @@ lo que hace que la app cuente **una** historia.
 | `EXPIRED` | "Expirado" | peligro |
 | `AWAITING_PURCHASE` | "Compra pendiente" | progreso |
 | `PURCHASED` | "Producto comprado" | progreso |
-| `TRACKING_REGISTERED` | "Tracking registrado" | progreso |
+| `TRACKING_REGISTERED` | "Guía registrada" | progreso |
 | `RECEIVED_BY_TRAVELER` | "En manos del viajero" | progreso |
 | `HUB_RECEIVED_BY_BRINGO` | "Recibido en punto Bringo" | progreso |
 | `DISPATCHED_TO_BUYER` | "Despachado al comprador" | progreso |

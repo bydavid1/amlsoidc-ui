@@ -1,13 +1,19 @@
 "use client";
 
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
-import { Ban, Search } from "lucide-react";
+import { Ban, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
+import { ListCard, ListRow } from "@/components/data/list-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { IconTile } from "@/components/feedback/icon-tile";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { SearchIllustration, ShieldIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -15,32 +21,20 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  BlocklistEntry,
   IdentityDocumentType,
   useBlocklist,
   useBlockDocument,
   useUnblockDocument,
 } from "@/features/admin/api";
-import { DOCUMENT_TYPE_OPTIONS, documentTypeLabel, shortId } from "@/features/admin/kyc-format";
-
-interface DocumentForm {
-  countryIso2: string;
-  type: IdentityDocumentType | "";
-  number: string;
-}
-
-const EMPTY_DOCUMENT: DocumentForm = { countryIso2: "", type: "", number: "" };
+import { documentTypeLabel, shortId } from "@/features/admin/kyc-format";
+import { formatDateTime } from "./admin-format";
+import { TableCard } from "./admin-ui";
+import { DocumentFields, DocumentForm, EMPTY_DOCUMENT } from "./document-fields";
 
 function isCompleteDocument(
   doc: DocumentForm,
@@ -73,85 +67,39 @@ function BlockDocumentDialog() {
       }}
     >
       <DialogTrigger asChild>
-        <Button className="h-11 rounded-full px-5 font-semibold">
-          <Ban className="size-4" /> Bloquear documento
+        <Button>
+          <Ban aria-hidden /> Bloquear documento
         </Button>
       </DialogTrigger>
-      <DialogContent className="rounded-[24px] sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="title-lg text-ink">Bloquear documento</DialogTitle>
-          <DialogDescription className="body-md text-body-text">
-            El documento no podrá usarse para enviar KYC ni reclamar pedidos mientras esté
-            bloqueado. El motivo es obligatorio.
+          <DialogTitle>Bloquear documento</DialogTitle>
+          <DialogDescription>
+            Mientras esté bloqueado, el documento no puede usarse para enviar KYC ni para reclamar pedidos.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="block-country">País (ISO-2)</Label>
-              <Input
-                id="block-country"
-                value={document.countryIso2}
-                onChange={(event) =>
-                  setDocument((prev) => ({
-                    ...prev,
-                    countryIso2: event.target.value.toUpperCase().slice(0, 2),
-                  }))
-                }
-                placeholder="SV"
-                maxLength={2}
-                className="h-11 rounded-full uppercase"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="block-type">Tipo</Label>
-              <Select
-                value={document.type}
-                onValueChange={(value) =>
-                  setDocument((prev) => ({ ...prev, type: value as IdentityDocumentType }))
-                }
-              >
-                <SelectTrigger id="block-type" className="h-11 w-full rounded-full">
-                  <SelectValue placeholder="Tipo de documento" />
-                </SelectTrigger>
-                <SelectContent>
-                  {DOCUMENT_TYPE_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="block-number">Número de documento</Label>
-            <Input
-              id="block-number"
-              value={document.number}
-              onChange={(event) =>
-                setDocument((prev) => ({ ...prev, number: event.target.value }))
-              }
-              placeholder="Número tal como aparece en el documento"
-              className="h-11 rounded-full"
-            />
-          </div>
-          <div className="space-y-1.5">
+        <div className="grid gap-5 sm:grid-cols-2">
+          <DocumentFields idPrefix="block" value={document} onChange={setDocument} numberClassName="sm:col-span-2" />
+          <div className="min-w-0 space-y-2 sm:col-span-2">
             <Label htmlFor="block-reason">Motivo</Label>
             <Textarea
               id="block-reason"
               value={reason}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="Motivo del bloqueo…"
-              className="min-h-24 rounded-2xl"
               maxLength={500}
+              aria-describedby="block-reason-hint"
             />
+            <p id="block-reason-hint" className="caption text-body-text">
+              Entre 5 y 500 caracteres.
+            </p>
           </div>
         </div>
         <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Cancelar</Button>
+          </DialogClose>
           <Button
             variant="destructive"
-            className="h-11 rounded-full px-5 font-semibold"
             disabled={disabled}
             onClick={() => {
               if (!isCompleteDocument(document)) return;
@@ -175,9 +123,43 @@ function BlockDocumentDialog() {
   );
 }
 
+function UnblockDialog({ entry }: { entry: BlocklistEntry }) {
+  const [open, setOpen] = useState(false);
+  const unblock = useUnblockDocument();
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline" disabled={unblock.isPending}>
+          Desbloquear
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Desbloquear documento</DialogTitle>
+          <DialogDescription>
+            {entry.documentCountryIso2} · {documentTypeLabel(entry.documentType)}. El documento vuelve a
+            poder usarse para enviar KYC y reclamar pedidos.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Cancelar</Button>
+          </DialogClose>
+          <Button
+            disabled={unblock.isPending}
+            onClick={() => unblock.mutate(entry.id, { onSuccess: () => setOpen(false) })}
+          >
+            {unblock.isPending ? "Desbloqueando…" : "Desbloquear"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function BlocklistManager() {
   const [search, setSearch] = useState<DocumentForm>(EMPTY_DOCUMENT);
-  const unblock = useUnblockDocument();
 
   const searchDocument = useMemo(
     () =>
@@ -191,143 +173,135 @@ export function BlocklistManager() {
     [search],
   );
   const blocklist = useBlocklist(searchDocument);
+  const hasSearchInput = Boolean(search.countryIso2 || search.type || search.number);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="display-sm text-ink">Blocklist de documentos</h1>
-          <p className="body-sm text-body-text">
-            Documentos de identidad con acceso bloqueado a KYC y asignaciones.
-          </p>
-        </div>
-        <BlockDocumentDialog />
-      </div>
+    <PageContainer>
+      <PageHeader
+        title="Documentos bloqueados"
+        description="Documentos de identidad sin acceso a KYC ni a la reclamación de pedidos."
+        actions={<BlockDocumentDialog />}
+      />
 
-      <Card className="rounded-[16px] border-hairline bg-background shadow-none">
-        <CardContent className="space-y-3 px-5 py-4">
-          <p className="caption-strong uppercase text-body-text">Buscar documento exacto</p>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="search-country" className="caption text-body-text">
-                País (ISO-2)
-              </Label>
-              <Input
-                id="search-country"
-                value={search.countryIso2}
-                onChange={(event) =>
-                  setSearch((prev) => ({
-                    ...prev,
-                    countryIso2: event.target.value.toUpperCase().slice(0, 2),
-                  }))
-                }
-                placeholder="SV"
-                maxLength={2}
-                className="h-10 w-24 rounded-full uppercase"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="search-type" className="caption text-body-text">
-                Tipo
-              </Label>
-              <Select
-                value={search.type}
-                onValueChange={(value) =>
-                  setSearch((prev) => ({ ...prev, type: value as IdentityDocumentType }))
-                }
-              >
-                <SelectTrigger id="search-type" className="h-10 w-[220px] rounded-full">
-                  <SelectValue placeholder="Tipo de documento" />
-                </SelectTrigger>
-                <SelectContent>
-                  {DOCUMENT_TYPE_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="search-number" className="caption text-body-text">
-                Número
-              </Label>
-              <Input
-                id="search-number"
-                value={search.number}
-                onChange={(event) =>
-                  setSearch((prev) => ({ ...prev, number: event.target.value }))
-                }
-                placeholder="Número de documento"
-                className="h-10 w-[220px] rounded-full"
-              />
-            </div>
-            <Button
-              variant="secondary"
-              className="h-10 rounded-full px-4"
-              disabled={!isCompleteDocument(search)}
-              onClick={() => setSearch({ ...search })}
-            >
-              <Search className="size-4" /> Buscar
+      <section
+        aria-labelledby="blocklist-search-title"
+        className="rounded-[24px] border border-hairline bg-card p-5 sm:p-6"
+      >
+        <div className="mb-5 space-y-1">
+          <h2 id="blocklist-search-title" className="title-sm text-ink">
+            Buscar documento
+          </h2>
+          <p className="body-sm text-body-text">Coincidencia exacta. Sin búsqueda se muestra el listado completo.</p>
+        </div>
+        <form
+          className="grid gap-5 sm:grid-cols-2 lg:grid-cols-[140px_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setSearch({ ...search });
+          }}
+        >
+          <DocumentFields
+            idPrefix="search"
+            value={search}
+            onChange={setSearch}
+            numberClassName="sm:col-span-2 lg:col-span-1"
+          />
+          <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
+            <Button type="submit" size="lg" variant="secondary" disabled={!isCompleteDocument(search)} className="max-lg:flex-1">
+              <Search aria-hidden /> Buscar
             </Button>
-            {(search.countryIso2 || search.type || search.number) && (
+            {hasSearchInput && (
               <Button
+                type="button"
+                size="lg"
                 variant="ghost"
-                className="h-10 rounded-full px-4 text-body-text"
+                className="text-body-text max-lg:flex-1"
                 onClick={() => setSearch(EMPTY_DOCUMENT)}
               >
-                Limpiar
+                <X aria-hidden /> Limpiar
               </Button>
             )}
           </div>
-          <p className="caption text-muted-foreground">
-            Completa país, tipo y número para buscar un documento exacto. Sin búsqueda se muestra
-            el listado completo de bloqueados.
-          </p>
-        </CardContent>
-      </Card>
+        </form>
+      </section>
 
       {blocklist.isLoading ? (
-        <Skeleton className="h-48 w-full rounded-[16px]" />
+        <ListSkeleton rows={3} />
+      ) : blocklist.isError ? (
+        <ErrorState title="No se pudieron cargar los documentos bloqueados" onRetry={() => void blocklist.refetch()} />
       ) : (blocklist.data ?? []).length === 0 ? (
-        <Card className="rounded-[16px] border-hairline bg-background shadow-none">
-          <CardContent className="px-5 py-8">
-            <p className="body-md text-body-text">No hay documentos bloqueados.</p>
-          </CardContent>
-        </Card>
+        searchDocument ? (
+          <EmptyState
+            illustration={<SearchIllustration />}
+            title="Documento sin bloqueo"
+            description="No hay un bloqueo activo para este documento."
+            action={
+              <Button variant="outline" onClick={() => setSearch(EMPTY_DOCUMENT)}>
+                Limpiar búsqueda
+              </Button>
+            }
+          />
+        ) : (
+          <EmptyState illustration={<ShieldIllustration />} title="Sin documentos bloqueados" />
+        )
       ) : (
-        <div className="space-y-2">
-          {blocklist.data?.map((entry) => (
-            <Card key={entry.id} className="rounded-[16px] border-hairline bg-background shadow-none">
-              <CardContent className="flex flex-wrap items-center justify-between gap-4 px-6 py-4">
-                <div className="min-w-0">
-                  <p className="body-sm font-medium text-ink">
-                    {entry.documentCountryIso2} · {documentTypeLabel(entry.documentType)}
-                  </p>
-                  <p className="body-sm text-body-text">“{entry.reason}”</p>
-                  <p className="caption text-muted-foreground">
-                    Bloqueado por {shortId(entry.blockedByUserId)} el{" "}
-                    {format(new Date(entry.blockedAt), "d MMM yyyy, h:mm a", { locale: es })}
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="rounded-full font-semibold text-semantic-up"
-                  disabled={unblock.isPending}
-                  onClick={() => {
-                    if (window.confirm("¿Desbloquear este documento?")) {
-                      unblock.mutate(entry.id);
-                    }
-                  }}
-                >
-                  Desbloquear
-                </Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <>
+          <TableCard className="hidden lg:block">
+            <Table className="min-w-[820px]">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Documento</TableHead>
+                  <TableHead>Motivo</TableHead>
+                  <TableHead>Bloqueado por</TableHead>
+                  <TableHead>Fecha de bloqueo</TableHead>
+                  <TableHead className="text-right">Acciones</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {blocklist.data?.map((entry) => (
+                  <TableRow key={entry.id}>
+                    <TableCell className="whitespace-nowrap">
+                      <p className="font-medium text-ink">
+                        {entry.documentCountryIso2} · {documentTypeLabel(entry.documentType)}
+                      </p>
+                      <p className="number-display max-w-[180px] truncate text-xs text-body-text" title={entry.documentFingerprint}>
+                        {entry.documentFingerprint}
+                      </p>
+                    </TableCell>
+                    <TableCell className="max-w-[320px]">
+                      <p className="line-clamp-2 text-ink">{entry.reason}</p>
+                    </TableCell>
+                    <TableCell>
+                      <span className="number-display text-sm text-body-text">{shortId(entry.blockedByUserId)}</span>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-body-text">{formatDateTime(entry.blockedAt)}</TableCell>
+                    <TableCell className="text-right">
+                      <UnblockDialog entry={entry} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </TableCard>
+          <ListCard className="lg:hidden">
+            {blocklist.data?.map((entry) => (
+              <ListRow
+                key={entry.id}
+                leading={<IconTile icon={Ban} tone="neutral" />}
+                title={`${entry.documentCountryIso2} · ${documentTypeLabel(entry.documentType)}`}
+                meta={
+                  <>
+                    <span className="line-clamp-2 block">{entry.reason}</span>
+                    <span className="block">{formatDateTime(entry.blockedAt)}</span>
+                  </>
+                }
+                trailing={<UnblockDialog entry={entry} />}
+                className="items-start"
+              />
+            ))}
+          </ListCard>
+        </>
       )}
-    </div>
+    </PageContainer>
   );
 }

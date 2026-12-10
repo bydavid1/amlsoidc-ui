@@ -1,33 +1,30 @@
 "use client";
 
 import { useQueries } from "@tanstack/react-query";
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
-import { MoreHorizontal, Plane, Plus } from "lucide-react";
+import { CalendarDays, MapPin, MoreHorizontal, Package, Plane, Plus } from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
-import { Badge } from "@/components/ui/badge";
+import { useMemo, useState } from "react";
+import { ListCard, ListRow } from "@/components/data/list-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { IconTile } from "@/components/feedback/icon-tile";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { SuitcaseIllustration } from "@/components/illustrations/spot";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Skeleton } from "@/components/ui/skeleton";
 import { assignmentsApi } from "@/features/assignments/api";
-import { cn } from "@/lib/utils";
 import { useMyAssignments } from "@/features/assignments/hooks";
 import { geographyApi, useCorridors } from "@/features/geography/api";
 import { useCancelTrip, useCloseTrip, useMyTrips, usePublishTrip } from "../hooks";
-import { TRIP_STATUS_UI } from "../schemas";
-
-function isoToFlag(iso2: string): string {
-  return iso2
-    .toUpperCase()
-    .replace(/./g, (char) => String.fromCodePoint(127397 + char.charCodeAt(0)));
-}
+import { CancelTripDialog, CloseTripDialog } from "./trip-action-dialogs";
+import { formatDay } from "./trip-format";
+import { TripRoute } from "./trip-route";
+import { TripStatusBadge } from "./trip-status-badge";
 
 export function TripList() {
   const query = useMyTrips();
@@ -36,6 +33,8 @@ export function TripList() {
   const cancel = useCancelTrip();
   const assignments = useMyAssignments();
   const corridors = useCorridors();
+  const [closeTargetId, setCloseTargetId] = useState<string | null>(null);
+  const [cancelTargetId, setCancelTargetId] = useState<string | null>(null);
 
   const trips = useMemo(() => query.data?.pages.flatMap((p) => p.items) ?? [], [query.data]);
   const busy = publish.isPending || close.isPending || cancel.isPending;
@@ -100,7 +99,7 @@ export function TripList() {
     return map;
   }, [availableQueries, openTripIds]);
 
-  // encargos activos por viaje (para que cada card muestre su carga)
+  // encargos activos por viaje (para que cada fila muestre su carga)
   const countByTrip = new Map<string, number>();
   for (const a of assignments.data ?? []) {
     if (a.status === "ACCEPTED") {
@@ -108,181 +107,141 @@ export function TripList() {
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="display-sm text-ink">Mis viajes</h1>
-        <Button asChild className="h-11 rounded-full px-5 font-semibold">
-          <Link href="/viajar/nuevo">
-            <Plus className="size-4" /> Publicar viaje
-          </Link>
-        </Button>
-      </div>
+  if (query.isLoading) {
+    return <ListSkeleton rows={2} />;
+  }
 
-      {query.isLoading && (
-        <div className="space-y-3">
-          {[1, 2].map((i) => (
-            <Skeleton key={i} className="h-28 w-full rounded-[16px]" />
-          ))}
-        </div>
-      )}
+  if (query.isError) {
+    return (
+      <ErrorState
+        title="No se pudieron cargar los viajes"
+        onRetry={() => void query.refetch()}
+      />
+    );
+  }
 
-      {query.isSuccess && trips.length === 0 && (
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="flex flex-col items-center gap-4 p-12 text-center">
-            <span className="flex size-14 items-center justify-center rounded-full bg-surface-strong">
-              <Plane className="size-7 text-primary" />
-            </span>
-            <div className="space-y-1">
-              <h2 className="title-md text-ink">Aún no tienes viajes</h2>
-              <p className="body-md text-body-text">
-                Publica tu próximo viaje y empieza a recibir encargos compatibles.
-              </p>
-            </div>
-            <Button asChild className="h-12 rounded-full px-6 font-semibold">
-              <Link href="/viajar/nuevo">Publicar mi primer viaje</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      {trips.map((trip) => {
-        const ui = TRIP_STATUS_UI[trip.status];
-        const claimed = countByTrip.get(trip.id) ?? 0;
-        const origin = countryById.get(trip.originCountryId);
-        const destination = countryById.get(trip.destinationCountryId);
-        const destinationCityName = trip.destinationCityId
-          ? cityNameById.get(trip.destinationCityId) ?? "Cargando ciudad..."
-          : "Sin especificar";
-
-        const available = availableByTripId.get(trip.id);
-        const compatibleCount = available?.data?.length ?? 0;
-
-        const canViewAssignments =
-          trip.status === "OPEN" || trip.status === "CLOSED" || trip.status === "IN_PROGRESS";
-
-        let matchSummary = "";
-        if (trip.status === "OPEN") {
-          if (available?.isLoading) {
-            matchSummary = "Buscando encargos compatibles...";
-          } else if (compatibleCount > 0) {
-            matchSummary = `${compatibleCount} encargo${compatibleCount > 1 ? "s" : ""} compatibles`;
-          } else {
-            matchSummary = "Aún no hay encargos compatibles";
-          }
-        } else if (claimed > 0) {
-          matchSummary = `${claimed} encargo${claimed > 1 ? "s" : ""} en curso`;
-        } else {
-          matchSummary = "Sin encargos activos";
+  if (trips.length === 0) {
+    return (
+      <EmptyState
+        illustration={<SuitcaseIllustration />}
+        title="Sin viajes publicados"
+        description="Publica un viaje para ver los encargos disponibles en tu ruta."
+        action={
+          <Button asChild>
+            <Link href="/viajar/nuevo">
+              <Plus aria-hidden /> Publicar viaje
+            </Link>
+          </Button>
         }
+      />
+    );
+  }
 
-        return (
-          <Card key={trip.id} className="rounded-[16px] border-hairline shadow-none">
-            <CardContent className="space-y-4 px-6 py-5">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-2">
-                  <p className="title-sm text-ink">
-                    {origin ? `${isoToFlag(origin.iso2)} ${origin.name}` : "Origen"} {"->"}{" "}
-                    {destination
-                      ? `${isoToFlag(destination.iso2)} ${destination.name}`
-                      : "Destino"}
-                  </p>
-                  <div className="space-y-1">
-                    <p className="body-sm text-body-text">
-                      <span className="caption-strong text-ink">Llegada:</span>{" "}
-                      <span className="number-display !text-[15px]">
-                        {format(new Date(trip.arrivalDate), "d 'de' MMMM yyyy", { locale: es })}
-                      </span>
-                    </p>
-                    <p className="body-sm text-body-text">
-                      <span className="caption-strong text-ink">Destino:</span> {destinationCityName}
-                    </p>
-                    <p className="body-sm text-body-text">
-                      <span className="caption-strong text-ink">Estado:</span> {ui.label}
-                    </p>
-                    <p className="body-sm text-body-text">{matchSummary}</p>
-                  </div>
-                </div>
+  return (
+    <div className="space-y-4">
+      <ListCard>
+        {trips.map((trip) => {
+          const claimed = countByTrip.get(trip.id) ?? 0;
+          const origin = countryById.get(trip.originCountryId);
+          const destination = countryById.get(trip.destinationCountryId);
+          const cityName = trip.destinationCityId ? cityNameById.get(trip.destinationCityId) : undefined;
 
-                <Badge
-                  className={cn(
-                    "rounded-full bg-surface-strong caption-strong uppercase",
-                    ui.className,
+          const available = availableByTripId.get(trip.id);
+          const compatibleCount = available?.data?.length ?? 0;
+
+          const canViewAssignments =
+            trip.status === "OPEN" || trip.status === "CLOSED" || trip.status === "IN_PROGRESS";
+
+          let matchSummary = "";
+          if (trip.status === "OPEN") {
+            if (available?.isLoading) {
+              matchSummary = "Consultando encargos…";
+            } else if (compatibleCount > 0) {
+              matchSummary = `${compatibleCount} ${compatibleCount === 1 ? "encargo disponible" : "encargos disponibles"}`;
+            } else {
+              matchSummary = "Sin encargos disponibles";
+            }
+          } else if (claimed > 0) {
+            matchSummary = `${claimed} ${claimed === 1 ? "encargo en curso" : "encargos en curso"}`;
+          } else {
+            matchSummary = "Sin encargos en curso";
+          }
+
+          return (
+            <ListRow
+              key={trip.id}
+              leading={<IconTile icon={Plane} tone={trip.status === "OPEN" ? "primary" : "neutral"} />}
+              title={<TripRoute origin={origin?.name} destination={destination?.name} />}
+              meta={
+                <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarDays aria-hidden className="size-3.5 shrink-0" />
+                    Llegada {formatDay(trip.arrivalDate)}
+                  </span>
+                  {cityName && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin aria-hidden className="size-3.5 shrink-0" />
+                      {cityName}
+                    </span>
                   )}
-                >
-                  {ui.label}
-                </Badge>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {canViewAssignments && (
-                  <Button asChild size="sm" className="rounded-full font-semibold">
-                    <Link href={`/viajar/${trip.id}/encargos`}>Ver encargos</Link>
-                  </Button>
-                )}
-
-                {trip.status === "DRAFT" && (
-                  <Button
-                    size="sm"
-                    className="rounded-full font-semibold"
-                    disabled={busy}
-                    onClick={() => publish.mutate(trip.id)}
-                  >
-                    Publicar
-                  </Button>
-                )}
-
-                {(trip.status === "DRAFT" || trip.status === "OPEN") && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="size-9 rounded-full"
-                        aria-label="Más acciones"
-                      >
-                        <MoreHorizontal className="size-4" />
+                  <span className="inline-flex items-center gap-1.5">
+                    <Package aria-hidden className="size-3.5 shrink-0" />
+                    {matchSummary}
+                  </span>
+                </span>
+              }
+              trailing={
+                <>
+                  <TripStatusBadge status={trip.status} />
+                  <div className="flex items-center gap-2">
+                    {canViewAssignments && (
+                      <Button asChild variant="outline">
+                        <Link href={`/viajar/${trip.id}/encargos`}>Ver encargos</Link>
                       </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-56">
-                      <DropdownMenuItem disabled>Editar viaje (próximamente)</DropdownMenuItem>
-                      {trip.status === "OPEN" && (
-                        <DropdownMenuItem
-                          onClick={() => close.mutate(trip.id)}
-                          disabled={busy}
-                        >
-                          Cerrar viaje
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => {
-                          if (
-                            window.confirm(
-                              "¿Cancelar este viaje? Sus encargos volverán a asignarse a otros viajeros.",
-                            )
-                          ) {
-                            cancel.mutate(trip.id);
-                          }
-                        }}
-                        disabled={busy}
-                      >
-                        Cancelar viaje
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        );
-      })}
+                    )}
+
+                    {trip.status === "DRAFT" && (
+                      <Button disabled={busy} onClick={() => publish.mutate(trip.id)}>
+                        Publicar
+                      </Button>
+                    )}
+
+                    {(trip.status === "DRAFT" || trip.status === "OPEN") && (
+                      <DropdownMenu modal={false}>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="icon" variant="ghost" aria-label="Más acciones">
+                            <MoreHorizontal aria-hidden />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-56">
+                          <DropdownMenuItem disabled>Editar viaje (próximamente)</DropdownMenuItem>
+                          {trip.status === "OPEN" && (
+                            <DropdownMenuItem onSelect={() => setCloseTargetId(trip.id)} disabled={busy}>
+                              Cerrar viaje
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem
+                            variant="destructive"
+                            onSelect={() => setCancelTargetId(trip.id)}
+                            disabled={busy}
+                          >
+                            Cancelar viaje
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </div>
+                </>
+              }
+            />
+          );
+        })}
+      </ListCard>
 
       {query.hasNextPage && (
         <div className="flex justify-center">
           <Button
-            variant="secondary"
-            className="rounded-full px-6"
+            variant="outline"
             disabled={query.isFetchingNextPage}
             onClick={() => query.fetchNextPage()}
           >
@@ -290,6 +249,26 @@ export function TripList() {
           </Button>
         </div>
       )}
+
+      <CloseTripDialog
+        open={closeTargetId !== null}
+        onOpenChange={(open) => !open && setCloseTargetId(null)}
+        pending={close.isPending}
+        onConfirm={() => {
+          if (!closeTargetId) return;
+          close.mutate(closeTargetId, { onSettled: () => setCloseTargetId(null) });
+        }}
+      />
+      <CancelTripDialog
+        open={cancelTargetId !== null}
+        onOpenChange={(open) => !open && setCancelTargetId(null)}
+        pending={cancel.isPending}
+        claimedCount={cancelTargetId ? (countByTrip.get(cancelTargetId) ?? 0) : 0}
+        onConfirm={() => {
+          if (!cancelTargetId) return;
+          cancel.mutate(cancelTargetId, { onSettled: () => setCancelTargetId(null) });
+        }}
+      />
     </div>
   );
 }

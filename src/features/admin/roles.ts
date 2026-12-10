@@ -4,7 +4,7 @@ import { Role } from "@/features/auth/schemas";
 export const TEAM_ROLES: Role[] = ["ADMIN", "OPS_AGENT", "SOPORTE_DISPUTAS", "RIESGO_LEGAL"];
 
 export const TEAM_ROLE_LABELS: Record<string, string> = {
-  ADMIN: "Admin",
+  ADMIN: "Administrador",
   OPS_AGENT: "Operación",
   SOPORTE_DISPUTAS: "Soporte de disputas",
   RIESGO_LEGAL: "Riesgo / Legal",

@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { IdCard, KeyRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -9,12 +10,14 @@ import { Button } from "@/components/ui/button";
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import {
   Select,
   SelectContent,
@@ -107,67 +110,67 @@ export function RegisterForm() {
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
-        <FormField
-          control={form.control}
-          name="email"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Correo electrónico</FormLabel>
-              <FormControl>
-                <Input
-                  type="email"
-                  autoComplete="email"
-                  placeholder="tu@correo.com"
-                  className="h-12 rounded-[12px]"
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="password"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Contraseña</FormLabel>
-              <FormControl>
-                <Input
-                  type="password"
-                  autoComplete="new-password"
-                  placeholder="Mínimo 8 caracteres"
-                  className="h-12 rounded-[12px]"
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="confirmPassword"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Confirmar contraseña</FormLabel>
-              <FormControl>
-                <Input
-                  type="password"
-                  autoComplete="new-password"
-                  className="h-12 rounded-[12px]"
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-8" noValidate>
+        <section aria-labelledby="registro-acceso" className="space-y-5">
+          <h2 id="registro-acceso" className="flex items-center gap-2 title-md text-ink">
+            <KeyRound className="size-5 text-primary" aria-hidden />
+            Datos de acceso
+          </h2>
+          <FormField
+            control={form.control}
+            name="email"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Correo electrónico</FormLabel>
+                <FormControl>
+                  <Input type="email" autoComplete="email" placeholder="nombre@correo.com" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <div className="grid gap-5 sm:grid-cols-2">
+            <FormField
+              control={form.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Contraseña</FormLabel>
+                  <FormControl>
+                    <PasswordInput autoComplete="new-password" {...field} />
+                  </FormControl>
+                  <FormDescription>Mínimo 8 caracteres.</FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="confirmPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Confirmar contraseña</FormLabel>
+                  <FormControl>
+                    <PasswordInput autoComplete="new-password" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
+        </section>
 
-        <fieldset className="space-y-5">
-          <legend className="title-sm text-ink">Documento de identidad</legend>
-          <div className="space-y-5">
+        <section aria-labelledby="registro-documento" className="space-y-5 border-t border-hairline-soft pt-8">
+          <div className="space-y-1">
+            <h2 id="registro-documento" className="flex items-center gap-2 title-md text-ink">
+              <IdCard className="size-5 text-primary" aria-hidden />
+              Documento de identidad
+            </h2>
+            <p className="body-sm text-body-text">
+              Se usa para verificar tu identidad. No es visible para otros usuarios.
+            </p>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2">
             <FormField
               control={form.control}
               name="documentCountryIso2"
@@ -192,8 +195,8 @@ export function RegisterForm() {
                     onValueChange={(v) => field.onChange(v as IdentityDocumentType)}
                   >
                     <FormControl>
-                      <SelectTrigger className="h-12 w-full rounded-[12px]">
-                        <SelectValue placeholder="Seleccionar tipo" />
+                      <SelectTrigger>
+                        <SelectValue placeholder="Seleccionar" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
@@ -216,35 +219,25 @@ export function RegisterForm() {
               <FormItem>
                 <FormLabel>Número de documento</FormLabel>
                 <FormControl>
-                  <Input
-                    autoComplete="off"
-                    placeholder="Número como aparece en el documento"
-                    className="h-12 rounded-[12px]"
-                    {...field}
-                  />
+                  <Input autoComplete="off" placeholder="Como aparece en el documento" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
             )}
           />
-          <p className="caption text-muted-foreground">
-            El número no se almacena en texto plano ni es visible para otros usuarios.
-          </p>
-        </fieldset>
+        </section>
 
-        <Button
-          type="submit"
-          disabled={form.formState.isSubmitting}
-          className="h-12 w-full rounded-full text-base font-semibold"
-        >
-          {form.formState.isSubmitting ? "Creando cuenta…" : "Crear cuenta"}
-        </Button>
-        <p className="body-sm text-body-text text-center">
-          ¿Ya tienes cuenta?{" "}
-          <Link href="/login" className="font-semibold text-primary">
-            Inicia sesión
-          </Link>
-        </p>
+        <div className="space-y-4">
+          <Button type="submit" size="lg" disabled={form.formState.isSubmitting} className="w-full">
+            {form.formState.isSubmitting ? "Creando cuenta…" : "Crear cuenta"}
+          </Button>
+          <p className="body-sm text-center text-body-text">
+            ¿Ya tienes cuenta?{" "}
+            <Link href="/login" className="font-semibold text-primary hover:underline">
+              Iniciar sesión
+            </Link>
+          </p>
+        </div>
       </form>
     </Form>
   );

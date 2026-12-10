@@ -3,21 +3,27 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PackageIllustration, SuitcaseIllustration } from "@/components/illustrations/spot";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-provider";
 import { Role } from "@/features/auth/schemas";
 import { profilesApi } from "@/features/profiles/api";
 
-const COPY: Record<"BUYER" | "TRAVELER", { title: string; body: string; cta: string }> = {
+const COPY: Record<
+  "BUYER" | "TRAVELER",
+  { title: string; body: string; cta: string; illustration: React.ReactNode }
+> = {
   BUYER: {
-    title: "Activa tu perfil de comprador",
-    body: "Para crear pedidos necesitas activar el perfil de comprador. Es gratis y toma un segundo.",
+    title: "Perfil de comprador inactivo",
+    body: "Activa el perfil de comprador para crear pedidos.",
     cta: "Activar perfil de comprador",
+    illustration: <PackageIllustration />,
   },
   TRAVELER: {
-    title: "Activa tu perfil de viajero",
-    body: "Para publicar viajes y recibir encargos necesitas activar el perfil de viajero.",
+    title: "Perfil de viajero inactivo",
+    body: "Activa el perfil de viajero para publicar viajes y reclamar pedidos.",
     cta: "Activar perfil de viajero",
+    illustration: <SuitcaseIllustration />,
   },
 };
 
@@ -52,21 +58,20 @@ export function RequireRole({
       toast.success("Perfil activado");
       router.refresh();
     } catch {
-      toast.error("No pudimos activar el perfil. Intenta de nuevo.");
+      toast.error("No se pudo activar el perfil. Inténtalo de nuevo.");
     } finally {
       setActivating(false);
     }
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col items-center gap-4 px-6 py-24 text-center">
-      <h2 className="display-sm text-ink">{copy.title}</h2>
-      <p className="body-md text-body-text">{copy.body}</p>
-      <Button
-        onClick={activate}
-        disabled={activating}
-        className="h-12 rounded-full px-8 text-base font-semibold"
-      >
+    <div className="mx-auto flex w-full max-w-md flex-col items-center gap-5 px-6 py-16 text-center sm:py-24">
+      <div className="h-28 w-40">{copy.illustration}</div>
+      <div className="space-y-2">
+        <h2 className="display-sm text-ink">{copy.title}</h2>
+        <p className="body-md text-body-text">{copy.body}</p>
+      </div>
+      <Button size="lg" onClick={activate} disabled={activating} className="max-sm:w-full">
         {activating ? "Activando…" : copy.cta}
       </Button>
     </div>

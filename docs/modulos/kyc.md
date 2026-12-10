@@ -16,7 +16,8 @@ Ficheros: `src/features/kyc/**`, `src/features/uploads/api.ts`,
 | `document-types.ts` | `IDENTITY_DOCUMENT_TYPES` (`DUI`, `PASSPORT`, `DRIVER_LICENSE`, `NATIONAL_ID`), `DOCUMENT_TYPE_OPTIONS`, `normalizeDocumentNumber()`. Sin React: lo usan el registro, KYC, administración y las pruebas |
 | `api.ts` | `myKycCaseSchema`, `useMyKycCase`, `useSubmitKycCase`, `SubmitKycArtifact`, `KYC_MAX_ARTIFACTS` |
 | `components/kyc-verification.tsx` | Pantalla `/verificacion`: estado del expediente y formulario de envío / reenvío |
-| `components/document-upload-field.tsx` | Campo de subida de imagen (JPEG, PNG, WEBP) sobre `useUploadFile` |
+| `components/document-upload-field.tsx` | Zona de carga (clic o arrastrar y soltar) sobre `useUploadFile`: formato y tamaño aceptados, vista previa local del archivo subido |
+| `components/kyc-steps.tsx` | `KycStatusCard`: estado del expediente con ilustración y pasos Envío → Revisión → Resultado |
 | `features/uploads/api.ts` | `useUploadFile` → `POST /uploads` (`multipart/form-data` vía `apiUpload`) |
 
 ## Endpoints que consume
@@ -49,8 +50,8 @@ Cuerpo del envío:
 | Estado del expediente | Qué ve el viajero |
 |-----------------------|-------------------|
 | Cargando | Skeleton |
-| Error de carga | "Estado no disponible" con **Reintentar**. No se ofrece el formulario, porque podría existir un expediente activo |
-| Sin expediente | Formulario "Verificación de identidad" |
+| Error de carga | "No se pudo cargar el estado de la verificación" con **Reintentar**. No se ofrece el formulario, porque podría existir un expediente activo |
+| Sin expediente | Formulario en dos secciones: "Documento de identidad" y "Fotografías" |
 | `SUBMITTED`, `IN_REVIEW` | "Verificación en revisión" con fecha de envío (polling cada 15 s) |
 | `APPROVED` | "Verificación aprobada" |
 | `RETRY_REQUESTED` | "Reenvío solicitado" con el motivo de la última decisión y el formulario en modo reenvío ("Reenviar verificación") |
@@ -86,6 +87,9 @@ La pestaña **Verificación** del espacio de viajar da acceso permanente.
 - El estado del expediente no se muestra en `/cuenta`.
 - No hay aviso en el espacio de viajar **antes** de intentar reclamar sin KYC.
 - Solo se envían anverso y selfie; el reverso (`DOCUMENT_BACK`) no se pide.
+- La zona de carga indica «Máx. 10 MB», el valor por defecto de
+  `UPLOADS_MAX_FILE_SIZE_BYTES` en la API; si el límite cambia, hay que actualizar
+  el texto (el límite real lo aplica la API con `FILE_TOO_LARGE`).
 - Sin pruebas de componentes ni e2e del envío.
 
 ## Pendientes

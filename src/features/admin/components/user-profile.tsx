@@ -1,15 +1,20 @@
 "use client";
 
-import { format } from "date-fns";
-import { es } from "date-fns/locale";
-import { ArrowLeft } from "lucide-react";
+import { Gauge, History, ShieldAlert, UserCheck, UserRound, UserX } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
+import { DetailItem, DetailList } from "@/components/data/detail-list";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { IconTile } from "@/components/feedback/icon-tile";
+import { SearchIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -17,11 +22,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Separator } from "@/components/ui/separator";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAdminUser, useReactivateUser, useSuspendUser } from "@/features/admin/api";
 import { shortId } from "@/features/admin/kyc-format";
+import { ApiError } from "@/lib/api/types";
+import { formatDate, formatDateTime, personLabel } from "./admin-format";
+import { PersonAvatar, RoleBadges, SectionCard, UserStatusBadge } from "./admin-ui";
+
+const BACK = { href: "/admin/usuarios", label: "Usuarios" };
 
 function SuspendDialog({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false);
@@ -40,32 +50,37 @@ function SuspendDialog({ userId }: { userId: string }) {
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="destructive" className="h-11 rounded-full px-5 font-semibold">
-          Suspender
+        <Button variant="destructive">
+          <UserX aria-hidden /> Suspender
         </Button>
       </DialogTrigger>
-      <DialogContent className="rounded-[24px] sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="title-lg text-ink">Suspender usuario</DialogTitle>
-          <DialogDescription className="body-md text-body-text">
-            Bloqueo inmediato: no podrá iniciar sesión ni operar hasta reactivarlo. El motivo es
-            obligatorio (5 a 500 caracteres) y queda en el historial.
+          <DialogTitle>Suspender usuario</DialogTitle>
+          <DialogDescription>
+            Bloqueo inmediato: no podrá iniciar sesión ni operar hasta que se reactive.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-2">
+          <Label htmlFor="suspend-reason">Motivo</Label>
           <Textarea
+            id="suspend-reason"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Motivo de la suspensión…"
-            className="min-h-28 rounded-2xl"
             maxLength={500}
+            aria-describedby="suspend-reason-hint"
           />
-          <p className="caption text-muted-foreground">{trimmed.length}/500</p>
+          <p id="suspend-reason-hint" className="caption flex justify-between gap-3 text-body-text">
+            <span>Entre 5 y 500 caracteres. Queda en el historial.</span>
+            <span className="number-display text-xs">{trimmed.length}/500</span>
+          </p>
         </div>
         <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Cancelar</Button>
+          </DialogClose>
           <Button
             variant="destructive"
-            className="h-11 rounded-full px-5 font-semibold"
             disabled={disabled}
             onClick={() =>
               suspend.mutate({ userId, reason: trimmed }, { onSuccess: () => setOpen(false) })
@@ -87,25 +102,33 @@ function ReactivateDialog({ userId }: { userId: string }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="h-11 rounded-full px-5 font-semibold">Reactivar</Button>
+        <Button>
+          <UserCheck aria-hidden /> Reactivar
+        </Button>
       </DialogTrigger>
-      <DialogContent className="rounded-[24px] sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="title-lg text-ink">Reactivar usuario</DialogTitle>
-          <DialogDescription className="body-md text-body-text">
-            El motivo es opcional, pero si lo agregás queda en el historial.
-          </DialogDescription>
+          <DialogTitle>Reactivar usuario</DialogTitle>
+          <DialogDescription>El usuario recupera el acceso de inmediato.</DialogDescription>
         </DialogHeader>
-        <Textarea
-          value={reason}
-          onChange={(event) => setReason(event.target.value)}
-          placeholder="Motivo (opcional)…"
-          className="min-h-20 rounded-2xl"
-          maxLength={500}
-        />
+        <div className="space-y-2">
+          <Label htmlFor="reactivate-reason">Motivo (opcional)</Label>
+          <Textarea
+            id="reactivate-reason"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            maxLength={500}
+            aria-describedby="reactivate-reason-hint"
+          />
+          <p id="reactivate-reason-hint" className="caption text-body-text">
+            Si se indica, queda en el historial.
+          </p>
+        </div>
         <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Cancelar</Button>
+          </DialogClose>
           <Button
-            className="h-11 rounded-full px-5 font-semibold"
             disabled={reactivate.isPending}
             onClick={() =>
               reactivate.mutate(
@@ -126,136 +149,131 @@ function moderationActionLabel(action: string): string {
   return action === "SUSPENDED" ? "Suspendido" : "Reactivado";
 }
 
+function DetailSkeleton() {
+  return (
+    <PageContainer size="medium">
+      <div aria-busy aria-label="Cargando" className="space-y-8">
+        <div className="space-y-3">
+          <Skeleton className="h-5 w-24" />
+          <Skeleton className="h-9 w-2/3 max-w-sm" />
+          <Skeleton className="h-5 w-56" />
+        </div>
+        <Skeleton className="h-48 w-full rounded-[24px]" />
+        <Skeleton className="h-40 w-full rounded-[24px]" />
+      </div>
+    </PageContainer>
+  );
+}
+
 export function UserProfile({ userId }: { userId: string }) {
   const query = useAdminUser(userId);
   const user = query.data;
 
   if (query.isLoading) {
-    return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-64 rounded-full" />
-        <Skeleton className="h-32 w-full rounded-[24px]" />
-        <Skeleton className="h-64 w-full rounded-[24px]" />
-      </div>
-    );
+    return <DetailSkeleton />;
   }
 
   if (query.isError || !user) {
+    const notFound = query.error instanceof ApiError && query.error.status === 404;
     return (
-      <div className="space-y-4 py-12 text-center">
-        <p className="body-md text-semantic-down">No encontramos este usuario.</p>
-        <Button asChild variant="secondary" className="rounded-full">
-          <Link href="/admin/usuarios">Volver a usuarios</Link>
-        </Button>
-      </div>
+      <PageContainer size="medium">
+        <PageHeader back={BACK} title="Usuario" />
+        {notFound || !query.isError ? (
+          <EmptyState
+            illustration={<SearchIllustration />}
+            title="Usuario no encontrado"
+            description="El usuario no existe o fue eliminado."
+            action={
+              <Button asChild variant="outline">
+                <Link href={BACK.href}>Ver usuarios</Link>
+              </Button>
+            }
+          />
+        ) : (
+          <ErrorState title="No se pudo cargar el usuario" onRetry={() => void query.refetch()} />
+        )}
+      </PageContainer>
     );
   }
 
+  const name = personLabel(user.firstName, user.email);
+
   return (
-    <div className="space-y-8">
-      <div className="space-y-4">
-        <Link
-          href="/admin/usuarios"
-          className="inline-flex items-center gap-1 body-sm font-medium text-body-text hover:text-ink"
-        >
-          <ArrowLeft className="size-4" /> Usuarios
-        </Link>
+    <PageContainer size="medium">
+      <PageHeader
+        back={BACK}
+        title={
+          <span className="flex items-center gap-3">
+            <PersonAvatar name={name} className="size-11 text-base" />
+            <span className="min-w-0 break-words">{name}</span>
+          </span>
+        }
+        description={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <UserStatusBadge status={user.status} />
+            <span className="break-all">{user.email}</span>
+          </span>
+        }
+        actions={
+          user.status === "ACTIVE" ? <SuspendDialog userId={user.id} /> : <ReactivateDialog userId={user.id} />
+        }
+      />
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="display-sm text-ink">{user.firstName ?? user.email}</h1>
-          <div className="flex items-center gap-3">
-            <Badge
-              className={
-                user.status === "ACTIVE"
-                  ? "rounded-full bg-surface-strong caption-strong text-semantic-up"
-                  : "rounded-full bg-surface-strong caption-strong text-semantic-down"
-              }
-            >
-              {user.status === "ACTIVE" ? "Activo" : "Suspendido"}
-            </Badge>
-            {user.status === "ACTIVE" ? (
-              <SuspendDialog userId={user.id} />
-            ) : (
-              <ReactivateDialog userId={user.id} />
-            )}
-          </div>
-        </div>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <SectionCard title="Datos de la cuenta" icon={UserRound}>
+          <DetailList>
+            <DetailItem label="Correo">
+              <span className="break-all">{user.email}</span>
+            </DetailItem>
+            <DetailItem label="Teléfono">
+              {user.phone ? <span className="number-display text-sm">{user.phone}</span> : "—"}
+            </DetailItem>
+            <DetailItem label="Roles">
+              <RoleBadges roles={user.roles} />
+            </DetailItem>
+            <DetailItem label="Fecha de alta">{formatDate(user.createdAt)}</DetailItem>
+          </DetailList>
+          {user.travelerProfileId && (
+            <Button asChild variant="outline" className="mt-4 w-full sm:w-auto">
+              <Link href={`/admin/viajeros/${user.travelerProfileId}`}>
+                <Gauge aria-hidden /> Perfil de riesgo del viajero
+              </Link>
+            </Button>
+          )}
+        </SectionCard>
 
-        <p className="body-sm text-body-text">
-          {user.email}
-          {user.phone && <> · {user.phone}</>}
-        </p>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="space-y-4 p-8">
-            <h2 className="title-md text-ink">Datos y roles</h2>
-            <Separator className="bg-hairline-soft" />
-            <dl className="space-y-3">
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Roles</dt>
-                <dd className="body-sm font-semibold text-ink">
-                  {user.roles.length > 0 ? user.roles.join(", ") : "sin roles"}
-                </dd>
-              </div>
-              <div className="flex items-baseline justify-between gap-4">
-                <dt className="body-sm text-body-text">Alta</dt>
-                <dd className="body-sm font-semibold text-ink">
-                  {format(new Date(user.createdAt), "d MMM yyyy", { locale: es })}
-                </dd>
-              </div>
-            </dl>
-            {user.travelerProfileId && (
-              <>
-                <Separator className="bg-hairline-soft" />
-                <Link
-                  href={`/admin/viajeros/${user.travelerProfileId}`}
-                  className="inline-flex items-center gap-1 caption-strong text-primary"
-                >
-                  Ver perfil de límites del viajero →
-                </Link>
-              </>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="rounded-[24px] border-hairline shadow-none">
-          <CardContent className="space-y-4 p-8">
-            <h2 className="title-md text-ink">Incidentes / disputas</h2>
-            <Separator className="bg-hairline-soft" />
-            <p className="body-sm text-body-text">
-              Aún no hay una vista de disputas por usuario — se construye junto con el resto del
-              módulo de disputas.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="rounded-[24px] border-hairline shadow-none">
-        <CardContent className="space-y-4 p-8">
-          <h2 className="title-md text-ink">Historial de moderación</h2>
-          <Separator className="bg-hairline-soft" />
+        <SectionCard title="Historial de moderación" icon={History}>
           {user.statusHistory.length === 0 ? (
-            <p className="body-sm text-body-text">Sin acciones de moderación todavía.</p>
+            <p className="body-sm text-body-text">Sin acciones de moderación.</p>
           ) : (
-            <ul className="space-y-4">
+            <ul className="divide-y divide-hairline-soft">
               {user.statusHistory.map((entry) => (
-                <li key={entry.id} className="space-y-1">
-                  <p className="body-sm font-medium text-ink">
-                    {moderationActionLabel(entry.action)}
-                  </p>
-                  {entry.reason && <p className="body-sm text-body-text">“{entry.reason}”</p>}
-                  <p className="caption text-muted-foreground">
-                    {shortId(entry.changedByUserId)} ·{" "}
-                    {format(new Date(entry.createdAt), "d MMM yyyy, h:mm a", { locale: es })}
-                  </p>
+                <li key={entry.id} className="flex gap-3 py-3 first:pt-0 last:pb-0">
+                  <IconTile
+                    icon={entry.action === "SUSPENDED" ? UserX : UserCheck}
+                    size="sm"
+                    tone={entry.action === "SUSPENDED" ? "danger" : "success"}
+                  />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="title-sm text-ink">{moderationActionLabel(entry.action)}</p>
+                    {entry.reason && <p className="body-sm break-words text-body-text">{entry.reason}</p>}
+                    <p className="caption text-muted-foreground">
+                      Por <span className="number-display text-xs">{shortId(entry.changedByUserId)}</span> ·{" "}
+                      {formatDateTime(entry.createdAt)}
+                    </p>
+                  </div>
                 </li>
               ))}
             </ul>
           )}
-        </CardContent>
-      </Card>
-    </div>
+        </SectionCard>
+      </div>
+
+      <Alert variant="neutral">
+        <ShieldAlert />
+        <AlertTitle>Incidentes y disputas</AlertTitle>
+        <AlertDescription>Sin vista por usuario. Las disputas se gestionan desde la sección Disputas.</AlertDescription>
+      </Alert>
+    </PageContainer>
   );
 }

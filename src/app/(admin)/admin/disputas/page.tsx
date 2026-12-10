@@ -1,8 +1,16 @@
 "use client";
 
+import { CircleCheck, ShieldAlert } from "lucide-react";
 import { useState } from "react";
+import { ListCard, ListRow } from "@/components/data/list-card";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
+import { IconTile } from "@/components/feedback/icon-tile";
+import { ListSkeleton } from "@/components/feedback/list-skeleton";
+import { SuccessIllustration } from "@/components/illustrations/spot";
+import { PageContainer } from "@/components/layout/page-container";
+import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -11,8 +19,18 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dispute, useDisputes, useResolveDispute } from "@/features/admin/api";
+import { formatDateTime } from "@/features/admin/components/admin-format";
+import { QueueSection, StatusPill, TableCard } from "@/features/admin/components/admin-ui";
+import { shortId } from "@/features/admin/kyc-format";
+
+const DISPUTE_STATUS: Record<Dispute["status"], { label: string; toneClass: string }> = {
+  OPEN: { label: "Abierta", toneClass: "text-semantic-down" },
+  UNDER_REVIEW: { label: "En revisión", toneClass: "text-primary" },
+  RESOLVED: { label: "Resuelta", toneClass: "text-semantic-up" },
+  REJECTED: { label: "Rechazada", toneClass: "text-body-text" },
+};
 
 function ResolveDialog({ dispute }: { dispute: Dispute }) {
   const [open, setOpen] = useState(false);
@@ -30,42 +48,107 @@ function ResolveDialog({ dispute }: { dispute: Dispute }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button className="h-11 rounded-full px-5 font-semibold">Resolver</Button>
+        <Button size="sm">Resolver</Button>
       </DialogTrigger>
-      <DialogContent className="rounded-[24px] sm:max-w-md">
+      <DialogContent>
         <DialogHeader>
-          <DialogTitle className="title-lg text-ink">Resolver disputa</DialogTitle>
-          <DialogDescription className="body-md text-body-text">
-            “{dispute.reason}”
+          <DialogTitle>Resolver disputa</DialogTitle>
+          <DialogDescription>
+            Pedido <span className="number-display text-sm text-ink">{shortId(dispute.orderId)}</span>
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
-          <Button
-            className="h-12 w-full rounded-full font-semibold"
-            disabled={resolve.isPending}
-            onClick={() => act("RESOLVED", "RESUME_ORDER")}
-          >
-            Resuelta — el pedido continúa
+        <blockquote className="body-sm rounded-[12px] border border-hairline bg-surface-soft px-4 py-3 text-ink">
+          {dispute.reason}
+        </blockquote>
+        <div className="grid gap-2">
+          <Button disabled={resolve.isPending} onClick={() => act("RESOLVED", "RESUME_ORDER")}>
+            Resolver y reanudar el pedido
           </Button>
           <Button
-            variant="secondary"
-            className="h-12 w-full rounded-full font-semibold text-semantic-down"
+            variant="destructive"
             disabled={resolve.isPending}
             onClick={() => act("RESOLVED", "CANCEL_ORDER")}
           >
-            Resuelta — cancelar el pedido
+            Resolver y cancelar el pedido
           </Button>
           <Button
-            variant="ghost"
-            className="h-12 w-full rounded-full font-semibold text-body-text"
+            variant="outline"
             disabled={resolve.isPending}
             onClick={() => act("REJECTED", "RESUME_ORDER")}
           >
-            Rechazar disputa — el pedido continúa
+            Rechazar disputa y reanudar el pedido
           </Button>
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function DisputeTable({ disputes, withAction }: { disputes: Dispute[]; withAction: boolean }) {
+  return (
+    <>
+      <TableCard className="hidden lg:block">
+        <Table className="min-w-[720px]">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Motivo</TableHead>
+              <TableHead>Pedido</TableHead>
+              <TableHead>Fecha de apertura</TableHead>
+              <TableHead>Estado</TableHead>
+              {withAction && <TableHead className="text-right">Acciones</TableHead>}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {disputes.map((d) => {
+              const status = DISPUTE_STATUS[d.status];
+              return (
+                <TableRow key={d.id}>
+                  <TableCell className="max-w-[360px]">
+                    <p className="line-clamp-2 text-ink">{d.reason}</p>
+                  </TableCell>
+                  <TableCell>
+                    <span className="number-display text-sm">{shortId(d.orderId)}</span>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-body-text">{formatDateTime(d.createdAt)}</TableCell>
+                  <TableCell>
+                    <StatusPill label={status.label} toneClass={status.toneClass} />
+                  </TableCell>
+                  {withAction && (
+                    <TableCell className="text-right">
+                      <ResolveDialog dispute={d} />
+                    </TableCell>
+                  )}
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableCard>
+      <ListCard className="lg:hidden">
+        {disputes.map((d) => {
+          const status = DISPUTE_STATUS[d.status];
+          return (
+            <ListRow
+              key={d.id}
+              leading={<IconTile icon={ShieldAlert} tone={withAction ? "danger" : "neutral"} />}
+              title={d.reason}
+              meta={
+                <>
+                  Pedido <span className="number-display text-xs">{shortId(d.orderId)}</span> ·{" "}
+                  {formatDateTime(d.createdAt)}
+                </>
+              }
+              trailing={
+                <>
+                  <StatusPill label={status.label} toneClass={status.toneClass} />
+                  {withAction && <ResolveDialog dispute={d} />}
+                </>
+              }
+            />
+          );
+        })}
+      </ListCard>
+    </>
   );
 }
 
@@ -74,38 +157,37 @@ export default function AdminDisputesPage() {
   const closed = useDisputes("RESOLVED");
 
   return (
-    <div className="space-y-10">
-      <h1 className="display-sm text-ink">Disputas</h1>
+    <PageContainer>
+      <PageHeader title="Disputas" />
 
-      <section className="space-y-3">
-        <h2 className="title-md text-ink">Abiertas ({open.data?.length ?? "…"})</h2>
+      <QueueSection title="Abiertas" icon={ShieldAlert} count={open.data?.length}>
         {open.isLoading ? (
-          <Skeleton className="h-24 w-full rounded-[16px]" />
+          <ListSkeleton rows={3} />
+        ) : open.isError ? (
+          <ErrorState title="No se pudieron cargar las disputas" onRetry={() => void open.refetch()} />
         ) : (open.data ?? []).length === 0 ? (
-          <p className="body-md text-body-text">Sin disputas abiertas. 🎉</p>
+          <EmptyState illustration={<SuccessIllustration />} title="Sin disputas abiertas" />
         ) : (
-          open.data?.map((d) => (
-            <Card key={d.id} className="rounded-[16px] border-semantic-down/30 bg-background shadow-none">
-              <CardContent className="flex flex-wrap items-center justify-between gap-4 px-6 py-5">
-                <div className="min-w-0">
-                  <p className="body-md font-medium text-ink">“{d.reason}”</p>
-                  <p className="caption text-body-text">Pedido {d.orderId.slice(0, 8)}</p>
-                </div>
-                <ResolveDialog dispute={d} />
-              </CardContent>
-            </Card>
-          ))
+          <DisputeTable disputes={open.data ?? []} withAction />
         )}
-      </section>
+      </QueueSection>
 
-      <section className="space-y-3">
-        <h2 className="title-sm text-body-text">Resueltas recientemente</h2>
-        {closed.data?.map((d) => (
-          <div key={d.id} className="rounded-[12px] bg-background px-5 py-3">
-            <p className="body-sm text-body-text">“{d.reason}”</p>
-          </div>
-        ))}
-      </section>
-    </div>
+      <QueueSection title="Resueltas recientemente" icon={CircleCheck} count={closed.data?.length}>
+        {closed.isLoading ? (
+          <ListSkeleton rows={2} />
+        ) : closed.isError ? (
+          <ErrorState title="No se pudieron cargar las disputas resueltas" onRetry={() => void closed.refetch()} />
+        ) : (closed.data ?? []).length === 0 ? (
+          <EmptyState
+            compact
+            illustration={<SuccessIllustration />}
+            title="Sin disputas resueltas"
+            className="rounded-[24px] border border-dashed border-hairline"
+          />
+        ) : (
+          <DisputeTable disputes={closed.data ?? []} withAction={false} />
+        )}
+      </QueueSection>
+    </PageContainer>
   );
 }
