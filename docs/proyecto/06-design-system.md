@@ -178,7 +178,8 @@ Configuración de shadcn en `components.json`.
 | `StatCard` | `components/data/stat-card.tsx` | Métrica con icono y cifra en mono |
 | `DetailList` + `DetailItem` | `components/data/detail-list.tsx` | Pares etiqueta/valor en fichas de detalle |
 | `EmptyState` | `components/feedback/empty-state.tsx` | Ilustración, título, una línea y la acción que lo resuelve |
-| `ErrorState` | `components/feedback/error-state.tsx` | Error de carga con reintento |
+| `ErrorState` | `components/feedback/error-state.tsx` | Error de carga con reintento; con `error` muestra «Referencia: {requestId}» |
+| `ConfirmDialog` | `components/feedback/confirm-dialog.tsx` | Confirmación de acciones de dinero o irreversibles: resumen de datos, foco inicial en «Cancelar», bloqueo mientras la acción está pendiente, variante destructiva |
 | `ListSkeleton` | `components/feedback/list-skeleton.tsx` | Carga de listados con la forma de `ListRow` |
 | `IconTile` | `components/feedback/icon-tile.tsx` | Icono sobre cuadrado redondeado; tonos `primary`, `neutral`, `dark` y semánticos (solo tiñen el icono) |
 | `OrderStatusBadge` | `components/status/order-status-badge.tsx` | Estado: punto + texto con color semántico sobre pill gris |

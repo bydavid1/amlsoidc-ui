@@ -88,7 +88,7 @@ comprador nunca compra: `POST /orders/:id/confirm-purchase` se retiró de la API
 de la UI (→ R-29, 2026-12-10). En Flujo A quien registra la compra es el viajero
 (`POST /assignments/:id/confirm-purchase`).
 
-### 4.3 Paginación: el backend pagina todo, la UI no
+### 4.3 Paginación
 
 Desde el 2026-12-10 **todos** los listados con `CursorPaginationDto` paginan con
 `meta.nextCursor` (keyset): `/orders`, `/trips`, `/assignments`,
@@ -96,8 +96,11 @@ Desde el 2026-12-10 **todos** los listados con `CursorPaginationDto` paginan con
 `nextCursor` es `null` cuando no hay más; un cursor corrupto devuelve
 `400 INVALID_CURSOR`.
 
-En la UI solo `/orders` y `/trips` cargan más páginas (`useInfiniteQuery`). El
-resto muestra la primera página: es **deuda de UI**, no de API.
+Desde el 2026-12-10 la UI carga más páginas en todos los listados
+(`apiGetWithMeta` + `useInfiniteQuery` y «Cargar más»): pedidos, viajes,
+encargos del viajero, notificaciones y todas las colas de `/admin`. La excepción
+es el descubrimiento de encargos, con un tope fijo de 50 en la API. Un conteo o
+filtro de cliente solo cubre lo cargado: indícalo con «N+».
 
 ### 4.4 Nada de secretos en `NEXT_PUBLIC_*`
 
@@ -239,8 +242,8 @@ reutilizar componentes de administración en pantallas de usuario.
 ## 11. Testing
 
 Vitest 3 (`vitest.config.mts`, entorno `node`, `src/**/*.test.ts`). Hoy hay
-pruebas unitarias de `order-status.ts`, del esquema de registro y de
-`describeNotification` (→ R-38 mitigado). La lógica que se quiera probar va en
+173 pruebas unitarias en 23 ficheros (lista en
+`docs/proyecto/01-estado-actual.md` §Pruebas; → R-38 mitigado). La lógica que se quiera probar va en
 módulos sin React (p. ej. `features/kyc/document-types.ts`,
 `features/notifications/describe.ts`).
 

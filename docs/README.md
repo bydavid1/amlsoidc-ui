@@ -41,6 +41,8 @@ system.
 | [proyecto/05-pendientes.md](proyecto/05-pendientes.md) | Pendientes del frontend |
 | [proyecto/06-design-system.md](proyecto/06-design-system.md) | Cómo se aplica el design system: tokens, reglas, dónde vive cada cosa |
 | [proyecto/07-operacion.md](proyecto/07-operacion.md) | Build, despliegue, variables, comprobaciones previas |
+| [proyecto/08-decisiones-de-producto.md](proyecto/08-decisiones-de-producto.md) | **Decisiones de producto y experiencia** por usuario (comprador, viajero, operación), con su porqué y las propuestas que necesitan backend |
+| [proyecto/09-traspaso-2026-12-10.md](proyecto/09-traspaso-2026-12-10.md) | **Traspaso** de la sesión del 2026-12-10: ramas, comprobaciones, pendientes en orden y entorno local |
 
 ## Nivel módulo (una ficha por feature / capa)
 

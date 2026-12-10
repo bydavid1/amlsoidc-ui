@@ -65,9 +65,10 @@ Convención: `[ ]` abierto · `[~]` en curso · `[x]` cerrado con fecha.
       `ErrorState` acepta `error` y muestra «Referencia: …» si es un `ApiError`.
       Los 28 `ErrorState` de carga pasan `error={query.error}` (el de «Viaje no
       publicado» no: es un estado de negocio).
-- [ ] Paginación en la UI de los listados que la API ya pagina con
-      `meta.nextCursor` (→ R-06/R-45, backend resuelto 2026-12-10):
-      encargos del viajero, notificaciones, y todos los de administración.
+- [x] *2026-12-10* Paginación en la UI de los listados que la API ya pagina con
+      `meta.nextCursor` (→ R-06/R-45): encargos del viajero, notificaciones y
+      todas las colas de administración. Queda el descubrimiento de encargos,
+      con tope fijo de 50 en la API (propuesta P-09 en 08).
 - [ ] Decidir y ejecutar la generación de tipos desde el OpenAPI de la API
       (→ FE-14 en [03-decisiones.md](03-decisiones.md)).
 
