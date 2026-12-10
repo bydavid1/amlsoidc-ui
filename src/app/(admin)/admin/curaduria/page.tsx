@@ -3,6 +3,7 @@
 import { Package, PackagePlus, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { ListCard, ListRow } from "@/components/data/list-card";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { IconTile } from "@/components/feedback/icon-tile";
@@ -24,15 +25,44 @@ import {
 import { useCreateRecommended, useDeactivateRecommended } from "@/features/admin/api";
 import { formatMoney } from "@/features/admin/components/admin-format";
 import { QueueSection } from "@/features/admin/components/admin-ui";
-import { useRecommendedProducts } from "@/features/catalog/api";
+import { RecommendedProduct, useRecommendedProducts } from "@/features/catalog/api";
 import { useCorridors } from "@/features/geography/api";
 import { SIZE_UI, SizeCategory } from "@/features/orders/schemas";
+
+/** «Retirar»: el producto deja de publicarse. La API no permite reactivarlo (ver deuda en docs/modulos/admin.md). */
+function DeactivateDialog({ product }: { product: RecommendedProduct }) {
+  const deactivate = useDeactivateRecommended();
+
+  return (
+    <ConfirmDialog
+      trigger={
+        <Button size="sm" variant="destructive">
+          Retirar
+        </Button>
+      }
+      title="Retirar producto recomendado"
+      description="El producto deja de mostrarse en el catálogo. No se puede reactivar."
+      details={[
+        { label: "Producto", value: product.name },
+        { label: "Tamaño", value: SIZE_UI[product.sizeCategory].label },
+        {
+          label: "Precio estimado",
+          value: <span className="number-display text-sm font-semibold">{formatMoney(product.estimatedPriceAmount)}</span>,
+        },
+      ]}
+      confirmLabel="Retirar producto"
+      pendingLabel="Retirando…"
+      destructive
+      pending={deactivate.isPending}
+      onConfirm={(close) => deactivate.mutate(product.id, { onSuccess: close })}
+    />
+  );
+}
 
 export default function AdminCurationPage() {
   const products = useRecommendedProducts();
   const corridors = useCorridors();
   const create = useCreateRecommended();
-  const deactivate = useDeactivateRecommended();
 
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
@@ -163,14 +193,7 @@ export default function AdminCurationPage() {
                 trailing={
                   <>
                     <span className="number-display text-base text-ink">{formatMoney(p.estimatedPriceAmount)}</span>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      disabled={deactivate.isPending}
-                      onClick={() => deactivate.mutate(p.id)}
-                    >
-                      Retirar
-                    </Button>
+                    <DeactivateDialog product={p} />
                   </>
                 }
               />

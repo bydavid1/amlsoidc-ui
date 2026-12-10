@@ -1,6 +1,6 @@
-import { AdminModerationSummary, AdminOrdersSummary } from "@/features/admin/api";
+import type { AdminModerationSummary, AdminOrdersSummary } from "@/features/admin/api";
 import { flowCode, flowName } from "@/features/admin/components/admin-format";
-import { Role } from "@/features/auth/schemas";
+import type { Role } from "@/features/auth/schemas";
 
 /**
  * Una tarjeta = dato + a quién le toca verla. Agregar una tarjeta nueva es
@@ -28,27 +28,13 @@ export function ordersCards(summary: AdminOrdersSummary): DashboardCard[] {
     requiredRole: "OPS_AGENT",
   }));
 
-  return [
-    ...flowCards,
-    {
-      id: "orders-pending-action",
-      label: "Pedidos con acción pendiente",
-      value: summary.pendingActionCount,
-      href: "/admin/operacion",
-      requiredRole: "OPS_AGENT",
-    },
-  ];
+  // «Pedidos con acción pendiente» está en el bloque Pendientes (pendingCards).
+  return flowCards;
 }
 
 export function moderationCards(summary: AdminModerationSummary): DashboardCard[] {
+  // «Expedientes KYC pendientes» está en el bloque Pendientes (pendingCards).
   return [
-    {
-      id: "kyc-pending",
-      label: "Expedientes KYC pendientes",
-      value: summary.kycPendingCount,
-      href: "/admin/kyc",
-      requiredRole: "RIESGO_LEGAL",
-    },
     {
       id: "blocklist-count",
       label: "Documentos bloqueados",
@@ -71,4 +57,54 @@ export function moderationCards(summary: AdminModerationSummary): DashboardCard[
       requiredRole: "RIESGO_LEGAL",
     },
   ];
+}
+
+// ---------- bloque «Pendientes» ----------
+
+/** Estado de la fuente de una tarjeta de pendientes. */
+export type PendingSource =
+  | { state: "loading" }
+  | { state: "error" }
+  /** `value`: recuento exacto o «50+» (primera página con continuación). */
+  | { state: "ready"; value: string | number };
+
+export interface PendingCard {
+  id: string;
+  label: string;
+  href: string;
+  source: PendingSource;
+}
+
+export interface PendingSources {
+  payoutsDue: PendingSource;
+  refundsDue: PendingSource;
+  disputesOpen: PendingSource;
+  kycPending: PendingSource;
+  ordersPendingAction: PendingSource;
+}
+
+/**
+ * Tarjetas de trabajo pendiente, en orden fijo (dinero primero), filtradas por
+ * acceso a la sección de destino con la misma regla que la barra lateral.
+ */
+export function pendingCards(sources: PendingSources, canAccess: (href: string) => boolean): PendingCard[] {
+  const cards: PendingCard[] = [
+    { id: "payouts-due", label: "Pagos al viajero pendientes", href: "/admin/payouts", source: sources.payoutsDue },
+    { id: "refunds-due", label: "Reembolsos pendientes", href: "/admin/payouts", source: sources.refundsDue },
+    { id: "disputes-open", label: "Disputas abiertas", href: "/admin/disputas", source: sources.disputesOpen },
+    { id: "kyc-pending", label: "Expedientes KYC pendientes", href: "/admin/kyc", source: sources.kycPending },
+    {
+      id: "orders-pending-action",
+      label: "Pedidos con acción pendiente",
+      href: "/admin/operacion?accion=pendiente",
+      source: sources.ordersPendingAction,
+    },
+  ];
+  return cards.filter((card) => canAccess(card.href.split("?")[0]));
+}
+
+/** ¿La tarjeta tiene trabajo? (`"50+"` cuenta como trabajo). */
+export function hasPendingWork(source: PendingSource): boolean {
+  if (source.state !== "ready") return false;
+  return typeof source.value === "number" ? source.value > 0 : source.value !== "0";
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { Package } from "lucide-react";
 import { ListCard, ListRow } from "@/components/data/list-card";
 import { EmptyState } from "@/components/feedback/empty-state";
@@ -12,7 +13,6 @@ import { PackageIllustration, SearchIllustration } from "@/components/illustrati
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
 import { OrderStatusBadge } from "@/components/status/order-status-badge";
-import { statusLabel } from "@/components/status/order-status";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -37,13 +37,27 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import {
   AdminOrder,
   useAdminOrders,
-  useConfirmHubReception,
   useDispatchToBuyer,
-  useRegisterProcurement,
   useRegisterTracking,
 } from "@/features/admin/api";
-import { flowCode, flowName, formatDate } from "@/features/admin/components/admin-format";
+import {
+  flowCode,
+  flowName,
+  flowStepLabel,
+  formatDate,
+  orderBadgeStatus,
+  orderStep,
+} from "@/features/admin/components/admin-format";
 import { TableCard } from "@/features/admin/components/admin-ui";
+import { HubReceptionDialog } from "@/features/admin/components/hub-reception-dialog";
+import { LoadMore } from "@/features/admin/components/load-more";
+import { ProcurementDialog } from "@/features/admin/components/procurement-dialog";
+import {
+  awaitingBuyerPayment,
+  operatorAction,
+  type OperatorActionKind,
+} from "@/features/admin/operator-action";
+import { flattenPages, loadedCountLabel } from "@/features/admin/pagination";
 
 function travelerLabel(order: AdminOrder): string {
   if (order.travelerName) return order.travelerName;
@@ -51,54 +65,9 @@ function travelerLabel(order: AdminOrder): string {
   return "Sin viajero";
 }
 
-function isFlowBOrC(order: AdminOrder): boolean {
-  return (
-    order.flowType === "BRINGO_PURCHASES_DIRECT_DELIVERY" ||
-    order.flowType === "BRINGO_PURCHASES_HUB_DELIVERY"
-  );
-}
-
-type OperatorActionKind =
-  | "REGISTER_PROCUREMENT"
-  | "REGISTER_TRACKING"
-  | "CONFIRM_HUB_RECEPTION"
-  | "DISPATCH_TO_BUYER"
-  | null;
-
-function actionFor(order: AdminOrder): OperatorActionKind {
-  if (
-    isFlowBOrC(order) &&
-    (order.status === "ASSIGNED" || order.status === "SOURCING") &&
-    order.fulfillmentStatus === "AWAITING_PURCHASE"
-  ) {
-    return "REGISTER_PROCUREMENT";
-  }
-
-  if (
-    isFlowBOrC(order) &&
-    (order.status === "ASSIGNED" || order.status === "SOURCING") &&
-    order.fulfillmentStatus === "PURCHASED"
-  ) {
-    return "REGISTER_TRACKING";
-  }
-
-  if (
-    order.flowType === "BRINGO_PURCHASES_HUB_DELIVERY" &&
-    order.status === "IN_TRANSIT" &&
-    order.fulfillmentStatus === "RECEIVED_BY_TRAVELER"
-  ) {
-    return "CONFIRM_HUB_RECEPTION";
-  }
-
-  if (
-    order.flowType === "BRINGO_PURCHASES_HUB_DELIVERY" &&
-    order.status === "READY_FOR_DELIVERY" &&
-    order.fulfillmentStatus === "HUB_RECEIVED_BY_BRINGO"
-  ) {
-    return "DISPATCH_TO_BUYER";
-  }
-
-  return null;
+/** Acción de Operaciones en la cola: regla en `features/admin/operator-action.ts`. */
+function actionFor(order: AdminOrder): OperatorActionKind | null {
+  return operatorAction(order);
 }
 
 function TrackingDialog({ orderId }: { orderId: string }) {
@@ -163,12 +132,13 @@ function TrackingDialog({ orderId }: { orderId: string }) {
 }
 
 function ActionCell({ order }: { order: AdminOrder }) {
-  const registerProcurement = useRegisterProcurement();
-  const confirmHubReception = useConfirmHubReception();
   const dispatchToBuyer = useDispatchToBuyer();
   const action = actionFor(order);
 
   if (!action) {
+    if (awaitingBuyerPayment(order)) {
+      return <span className="caption text-body-text">Pago del comprador pendiente</span>;
+    }
     return (
       <span className="text-muted-foreground">
         <span aria-hidden>—</span>
@@ -178,15 +148,7 @@ function ActionCell({ order }: { order: AdminOrder }) {
   }
 
   if (action === "REGISTER_PROCUREMENT") {
-    return (
-      <Button
-        size="sm"
-        disabled={registerProcurement.isPending}
-        onClick={() => registerProcurement.mutate(order.id)}
-      >
-        {registerProcurement.isPending ? "Registrando…" : "Registrar compra"}
-      </Button>
-    );
+    return <ProcurementDialog order={order} size="sm" />;
   }
 
   if (action === "REGISTER_TRACKING") {
@@ -194,15 +156,7 @@ function ActionCell({ order }: { order: AdminOrder }) {
   }
 
   if (action === "CONFIRM_HUB_RECEPTION") {
-    return (
-      <Button
-        size="sm"
-        disabled={confirmHubReception.isPending}
-        onClick={() => confirmHubReception.mutate({ orderId: order.id })}
-      >
-        {confirmHubReception.isPending ? "Confirmando…" : "Confirmar recepción en hub"}
-      </Button>
-    );
+    return <HubReceptionDialog order={order} size="sm" triggerLabel="Confirmar recepción" />;
   }
 
   return (
@@ -217,12 +171,12 @@ function ActionCell({ order }: { order: AdminOrder }) {
 }
 
 function OperationRow({ order }: { order: AdminOrder }) {
-  const badgeStatus = order.fulfillmentStatus ?? order.status;
+  const badgeStatus = orderBadgeStatus(order.status, order.fulfillmentStatus);
   const detailHref = `/admin/operacion/${order.id}`;
 
   return (
     <TableRow>
-      <TableCell className="max-w-[240px]">
+      <TableCell className="max-w-[220px]">
         <Link
           href={detailHref}
           className="block truncate font-medium text-ink hover:text-primary hover:underline"
@@ -233,13 +187,13 @@ function OperationRow({ order }: { order: AdminOrder }) {
           Flujo {flowCode(order.flowType)} · {formatDate(order.createdAt)}
         </p>
       </TableCell>
-      <TableCell className="max-w-[200px] truncate text-body-text">{order.buyerEmail}</TableCell>
-      <TableCell className="max-w-[150px] truncate text-body-text">{travelerLabel(order)}</TableCell>
+      <TableCell className="max-w-[180px] truncate text-body-text">{order.buyerEmail}</TableCell>
+      <TableCell className="max-w-[130px] truncate text-body-text">{travelerLabel(order)}</TableCell>
       <TableCell>
         <div className="flex flex-col items-start gap-1">
           <OrderStatusBadge status={badgeStatus} />
-          {order.flowStep !== badgeStatus && (
-            <span className="caption text-body-text">{statusLabel(order.flowStep)}</span>
+          {orderStep(order.status, order.flowStep) !== badgeStatus && (
+            <span className="caption text-body-text">{flowStepLabel(order.flowStep)}</span>
           )}
         </div>
       </TableCell>
@@ -252,7 +206,7 @@ function OperationRow({ order }: { order: AdminOrder }) {
 
 /** Fila del listado en pantallas sin espacio para la tabla. */
 function OperationListRow({ order }: { order: AdminOrder }) {
-  const badgeStatus = order.fulfillmentStatus ?? order.status;
+  const badgeStatus = orderBadgeStatus(order.status, order.fulfillmentStatus);
   const detailHref = `/admin/operacion/${order.id}`;
 
   return (
@@ -274,7 +228,7 @@ function OperationListRow({ order }: { order: AdminOrder }) {
       trailing={
         <>
           <OrderStatusBadge status={badgeStatus} />
-          {actionFor(order) && <ActionCell order={order} />}
+          {(actionFor(order) || awaitingBuyerPayment(order)) && <ActionCell order={order} />}
         </>
       }
       className="items-start"
@@ -282,18 +236,36 @@ function OperationListRow({ order }: { order: AdminOrder }) {
   );
 }
 
-export default function AdminOperationsPage() {
+/** `?accion=pendiente` (enlace desde Inicio) abre la cola filtrada por acción pendiente. */
+function initialActionFilter(value: string | null): "ALL" | "PENDING" | "NONE" {
+  return value === "pendiente" ? "PENDING" : "ALL";
+}
+
+export default function AdminOperationsRoute() {
+  // useSearchParams exige un límite de Suspense para el prerender de Next.
+  return (
+    <Suspense fallback={<PageContainer><ListSkeleton rows={6} /></PageContainer>}>
+      <AdminOperationsPage />
+    </Suspense>
+  );
+}
+
+function AdminOperationsPage() {
+  const searchParams = useSearchParams();
   const orders = useAdminOrders();
-  const rows = useMemo(() => orders.data ?? [], [orders.data]);
+  const rows = useMemo(() => flattenPages(orders.data?.pages), [orders.data]);
+  const hasMore = orders.hasNextPage;
 
   const [flowFilter, setFlowFilter] = useState<"ALL" | "A" | "B" | "C">("ALL");
   const [stepFilter, setStepFilter] = useState("ALL");
-  const [actionFilter, setActionFilter] = useState<"ALL" | "PENDING" | "NONE">("ALL");
+  const [actionFilter, setActionFilter] = useState<"ALL" | "PENDING" | "NONE">(() =>
+    initialActionFilter(searchParams.get("accion")),
+  );
 
   const stepOptions = useMemo(() => {
     const values = new Set<string>();
     for (const order of rows) {
-      values.add(order.flowStep);
+      values.add(orderStep(order.status, order.flowStep));
     }
     return Array.from(values).sort();
   }, [rows]);
@@ -304,7 +276,7 @@ export default function AdminOperationsPage() {
       const action = actionFor(order);
 
       if (flowFilter !== "ALL" && flow !== flowFilter) return false;
-      if (stepFilter !== "ALL" && order.flowStep !== stepFilter) return false;
+      if (stepFilter !== "ALL" && orderStep(order.status, order.flowStep) !== stepFilter) return false;
       if (actionFilter === "PENDING" && !action) return false;
       if (actionFilter === "NONE" && action) return false;
       return true;
@@ -325,7 +297,7 @@ export default function AdminOperationsPage() {
       <PageHeader title="Pedidos" description="Cola operativa con las acciones disponibles por flujo y estado." />
 
       <div className="space-y-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
           <div className="grid gap-3 sm:grid-cols-3 lg:flex lg:flex-wrap">
             <Select value={flowFilter} onValueChange={(value) => setFlowFilter(value as typeof flowFilter)}>
               <SelectTrigger size="sm" aria-label="Flujo" className="lg:w-52">
@@ -347,7 +319,7 @@ export default function AdminOperationsPage() {
                 <SelectItem value="ALL">Todos los estados</SelectItem>
                 {stepOptions.map((step) => (
                   <SelectItem key={step} value={step}>
-                    {statusLabel(step)}
+                    {flowStepLabel(step)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -370,15 +342,16 @@ export default function AdminOperationsPage() {
           {orders.data && (
             <p className="caption text-body-text">
               <span className="number-display text-sm text-ink">{filteredRows.length}</span> de{" "}
-              <span className="number-display text-sm text-ink">{rows.length}</span> pedidos ·{" "}
+              <span className="number-display text-sm text-ink">{loadedCountLabel(rows.length, hasMore)}</span>{" "}
+              pedidos ·{" "}
               <span className="number-display text-sm text-ink">{pendingCount}</span> con acción pendiente
             </p>
           )}
         </div>
 
-        {orders.isLoading ? (
+        {orders.isPending ? (
           <ListSkeleton rows={6} />
-        ) : orders.isError ? (
+        ) : orders.isError && !orders.data ? (
           <ErrorState
             title="No se pudieron cargar los pedidos"
             onRetry={() => void orders.refetch()}
@@ -393,13 +366,28 @@ export default function AdminOperationsPage() {
           <EmptyState
             illustration={<SearchIllustration />}
             title="Sin resultados"
-            description="Ningún pedido coincide con los filtros seleccionados."
+            description={
+              hasMore
+                ? "Ningún pedido cargado coincide con los filtros. Hay más pedidos sin cargar."
+                : "Ningún pedido coincide con los filtros seleccionados."
+            }
             action={
-              hasFilters ? (
-                <Button variant="outline" onClick={clearFilters}>
-                  Limpiar filtros
-                </Button>
-              ) : undefined
+              <>
+                {hasMore && (
+                  <Button
+                    variant="outline"
+                    disabled={orders.isFetchingNextPage}
+                    onClick={() => void orders.fetchNextPage()}
+                  >
+                    {orders.isFetchingNextPage ? "Cargando…" : "Cargar más"}
+                  </Button>
+                )}
+                {hasFilters && (
+                  <Button variant="outline" onClick={clearFilters}>
+                    Limpiar filtros
+                  </Button>
+                )}
+              </>
             }
           />
         ) : (
@@ -428,6 +416,10 @@ export default function AdminOperationsPage() {
               ))}
             </ListCard>
           </>
+        )}
+
+        {orders.data && filteredRows.length > 0 && (
+          <LoadMore query={orders} loaded={rows.length} noun={["pedido cargado", "pedidos cargados"]} />
         )}
       </div>
     </PageContainer>

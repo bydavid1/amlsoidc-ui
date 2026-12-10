@@ -24,35 +24,32 @@ import { PageContainer } from "@/components/layout/page-container";
 import { RequireAuth } from "@/components/layout/require-auth";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { canAccessPath } from "@/features/admin/access";
 import { TEAM_ROLES } from "@/features/admin/roles";
 import { useAuth } from "@/features/auth/auth-provider";
-import { Role } from "@/features/auth/schemas";
 import { cn } from "@/lib/utils";
-
-/** "ANY" = cualquier rol de equipo alcanza (hoy solo la home lo usa). */
-type NavRole = Role | "ANY";
 
 /** Grupo visual de la barra lateral (solo presentación; no interviene en permisos). */
 type NavGroup = "general" | "operacion" | "riesgo" | "administracion";
 
+/** Entradas de la barra lateral. El rol de cada una sale de `ADMIN_SECTIONS` (features/admin/access.ts). */
 const NAV: {
   href: string;
   label: string;
   icon: typeof LayoutDashboard;
-  role: NavRole;
   group: NavGroup;
 }[] = [
-  { href: "/admin", label: "Inicio", icon: LayoutDashboard, role: "ANY", group: "general" },
-  { href: "/admin/operacion", label: "Pedidos", icon: PackageCheck, role: "OPS_AGENT", group: "operacion" },
-  { href: "/admin/dinero", label: "Finanzas", icon: Landmark, role: "ADMIN", group: "operacion" },
-  { href: "/admin/payouts", label: "Pagos y reembolsos", icon: Wallet, role: "ADMIN", group: "operacion" },
-  { href: "/admin/disputas", label: "Disputas", icon: ShieldAlert, role: "SOPORTE_DISPUTAS", group: "operacion" },
-  { href: "/admin/kyc", label: "Verificación KYC", icon: IdCard, role: "RIESGO_LEGAL", group: "riesgo" },
-  { href: "/admin/blocklist", label: "Documentos bloqueados", icon: Ban, role: "RIESGO_LEGAL", group: "riesgo" },
-  { href: "/admin/usuarios", label: "Usuarios", icon: Users, role: "RIESGO_LEGAL", group: "riesgo" },
-  { href: "/admin/configuracion", label: "Configuración", icon: SlidersHorizontal, role: "ADMIN", group: "administracion" },
-  { href: "/admin/curaduria", label: "Productos recomendados", icon: Sparkles, role: "ADMIN", group: "administracion" },
-  { href: "/admin/equipo", label: "Equipo", icon: UserCog, role: "ADMIN", group: "administracion" },
+  { href: "/admin", label: "Inicio", icon: LayoutDashboard, group: "general" },
+  { href: "/admin/operacion", label: "Pedidos", icon: PackageCheck, group: "operacion" },
+  { href: "/admin/dinero", label: "Finanzas", icon: Landmark, group: "operacion" },
+  { href: "/admin/payouts", label: "Pagos y reembolsos", icon: Wallet, group: "operacion" },
+  { href: "/admin/disputas", label: "Disputas", icon: ShieldAlert, group: "operacion" },
+  { href: "/admin/kyc", label: "Verificación KYC", icon: IdCard, group: "riesgo" },
+  { href: "/admin/blocklist", label: "Documentos bloqueados", icon: Ban, group: "riesgo" },
+  { href: "/admin/usuarios", label: "Usuarios", icon: Users, group: "riesgo" },
+  { href: "/admin/configuracion", label: "Configuración", icon: SlidersHorizontal, group: "administracion" },
+  { href: "/admin/curaduria", label: "Productos recomendados", icon: Sparkles, group: "administracion" },
+  { href: "/admin/equipo", label: "Equipo", icon: UserCog, group: "administracion" },
 ];
 
 const NAV_GROUPS: { id: NavGroup; label: string | null }[] = [
@@ -61,25 +58,6 @@ const NAV_GROUPS: { id: NavGroup; label: string | null }[] = [
   { id: "riesgo", label: "Riesgo y cumplimiento" },
   { id: "administracion", label: "Administración" },
 ];
-
-/**
- * Secciones sin entrada en la barra lateral (se llega por enlace desde otra
- * pantalla). Su rol debe coincidir con el `@Roles(...)` del backend.
- */
-const HIDDEN_SECTIONS: { href: string; role: NavRole }[] = [
-  // Perfil de riesgo y límite del viajero: enlazado desde KYC y la ficha de usuario.
-  { href: "/admin/viajeros", role: "RIESGO_LEGAL" },
-];
-
-/** Sección de /admin cuyo rol gatea el pathname actual (match por segmento, no exacto — cubre rutas dinámicas como /admin/kyc/[caseId]). */
-function requiredRoleFor(pathname: string): NavRole {
-  const sections = [...NAV, ...HIDDEN_SECTIONS];
-  const match = sections.sort((a, b) => b.href.length - a.href.length).find((item) => {
-    if (item.href === "/admin") return pathname === "/admin";
-    return pathname === item.href || pathname.startsWith(`${item.href}/`);
-  });
-  return match?.role ?? "ADMIN";
-}
 
 /** Entrada activa: la propia sección y sus rutas de detalle (Inicio solo en coincidencia exacta). */
 function isActiveHref(pathname: string, href: string): boolean {
@@ -188,12 +166,8 @@ function AdminShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const visibleNav = NAV.filter(
-    (item) => item.role === "ANY" || hasRole("ADMIN") || hasRole(item.role),
-  );
-  const requiredRole = requiredRoleFor(pathname);
-  const canAccessSection =
-    requiredRole === "ANY" || hasRole("ADMIN") || hasRole(requiredRole);
+  const visibleNav = NAV.filter((item) => canAccessPath(item.href, hasRole));
+  const canAccessSection = canAccessPath(pathname, hasRole);
 
   async function handleLogout() {
     await logout();

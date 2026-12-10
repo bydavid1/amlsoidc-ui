@@ -3,7 +3,7 @@ import { IconTile } from "@/components/feedback/icon-tile";
 import { Badge } from "@/components/ui/badge";
 import { kycStatusLabel, kycStatusToneClass } from "@/features/admin/kyc-format";
 import { cn } from "@/lib/utils";
-import { roleLabel } from "./admin-format";
+import { flowStepLabel, flowStepTextClass, roleLabel } from "./admin-format";
 
 /**
  * Piezas de presentación compartidas por las pantallas de la consola de
@@ -53,7 +53,8 @@ export function QueueSection({
 }: {
   title: string;
   icon: LucideIcon;
-  count?: number;
+  /** Recuento de lo cargado; texto como «50+» si quedan páginas. */
+  count?: number | string;
   actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -98,6 +99,11 @@ export function StatusPill({ label, toneClass }: { label: string; toneClass: str
       {label}
     </span>
   );
+}
+
+/** Paso del pedido en la consola (`flowStep`), incluidos los pasos que solo calcula la API de admin. */
+export function FlowStepBadge({ step }: { step: string }) {
+  return <StatusPill label={flowStepLabel(step)} toneClass={flowStepTextClass(step)} />;
 }
 
 export function KycStatusBadge({ status }: { status: string }) {

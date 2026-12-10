@@ -1,11 +1,17 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { z } from "zod";
-import { apiGet, apiPost, apiPut } from "@/lib/api/client";
+import { apiGet, apiGetWithMeta, apiPost, apiPut } from "@/lib/api/client";
 import { OrderStatus } from "@/components/status/order-status";
 import { ApiError } from "@/lib/api/types";
+import {
+  ADMIN_PAGE_SIZE,
+  collectPages,
+  CursorPage,
+  EXPORT_PAGE_SIZE,
+} from "./pagination";
 
 // ---------- schemas ----------
 
@@ -27,6 +33,11 @@ export const adminOrderSchema = z.object({
   travelerRewardAmount: z.coerce.number(),
   platformFeeAmount: z.coerce.number(),
   buyerTotalAmount: z.coerce.number(),
+  /**
+   * Servicio pagado por el comprador (regla del gate de compra, 2026-12-10).
+   * Opcional para tolerar una API anterior: `undefined` no bloquea la compra.
+   */
+  servicePaid: z.boolean().optional(),
 });
 export type AdminOrder = z.infer<typeof adminOrderSchema>;
 
@@ -267,56 +278,140 @@ export function useAdminModerationSummary(enabled: boolean) {
   });
 }
 
-/** `status` tipado con el enum del backbone: la API responde 400 ante un valor fuera del enum (R-15). */
-export function useAdminOrders(status?: OrderStatus) {
-  return useQuery({
-    queryKey: ["admin", "orders", status ?? "ALL"],
-    queryFn: async () =>
-      z
-        .array(adminOrderSchema)
-        .parse(await apiGet("/admin/orders", { limit: 50, ...(status ? { status } : {}) })),
-    refetchInterval: 30_000,
+// ---------- colas paginadas (R-06/R-45) ----------
+
+/**
+ * Una página de un listado con cursor: `data` es el array y `meta.nextCursor`
+ * es null en la última página. Se parsea con Zod aquí, nunca en un componente.
+ */
+async function fetchCursorPage<T>(
+  url: string,
+  schema: z.ZodType<T>,
+  params: Record<string, unknown>,
+): Promise<CursorPage<T>> {
+  const { data, meta } = await apiGetWithMeta<unknown>(url, params);
+  return { items: z.array(schema).parse(data), nextCursor: meta.nextCursor ?? null };
+}
+
+interface PageArgs {
+  cursor: string | null;
+  limit?: number;
+}
+
+type PayoutFilter = "DUE" | "PAID_OUT";
+type DisputeFilter = Dispute["status"];
+
+/** Lectores de una página por cola. Los usan los hooks y las exportaciones CSV. */
+export const adminPages = {
+  /** `status` tipado con el enum del backbone: la API responde 400 ante un valor fuera del enum (R-15). */
+  orders: ({ cursor, limit = ADMIN_PAGE_SIZE, status }: PageArgs & { status?: OrderStatus }) =>
+    fetchCursorPage("/admin/orders", adminOrderSchema, { limit, cursor: cursor ?? undefined, status }),
+  payouts: ({ cursor, limit = ADMIN_PAGE_SIZE, status }: PageArgs & { status?: PayoutFilter }) =>
+    fetchCursorPage("/admin/payouts", payoutSchema, { limit, cursor: cursor ?? undefined, status }),
+  refunds: ({ cursor, limit = ADMIN_PAGE_SIZE }: PageArgs) =>
+    fetchCursorPage("/admin/refunds", refundSchema, { limit, cursor: cursor ?? undefined }),
+  disputes: ({ cursor, limit = ADMIN_PAGE_SIZE, status }: PageArgs & { status?: DisputeFilter }) =>
+    fetchCursorPage("/admin/disputes", disputeSchema, { limit, cursor: cursor ?? undefined, status }),
+  /** FIFO por fecha de envío (el más antiguo primero). */
+  kycCases: ({ cursor, limit = ADMIN_PAGE_SIZE }: PageArgs) =>
+    fetchCursorPage("/admin/kyc/cases", kycCaseSchema, { limit, cursor: cursor ?? undefined }),
+  blocklist: ({ cursor, limit = ADMIN_PAGE_SIZE }: PageArgs) =>
+    fetchCursorPage("/admin/identity/blocklist", blocklistEntrySchema, { limit, cursor: cursor ?? undefined }),
+  users: ({ cursor, limit = ADMIN_PAGE_SIZE, q }: PageArgs & { q?: string }) =>
+    fetchCursorPage("/admin/users", adminUserSchema, {
+      limit,
+      cursor: cursor ?? undefined,
+      ...(q ? { q } : {}),
+    }),
+};
+
+/**
+ * Cola con «Cargar más». La clave debe quedar bajo el prefijo que invalidan las
+ * mutaciones (`["admin","orders"]`, `["admin","payouts"]`…). Al refrescar, TanStack
+ * vuelve a pedir todas las páginas cargadas en orden.
+ */
+function useAdminList<T>(
+  queryKey: readonly unknown[],
+  fetchPage: (cursor: string | null) => Promise<CursorPage<T>>,
+  options: { enabled?: boolean; refetchInterval?: number | false } = {},
+) {
+  return useInfiniteQuery({
+    queryKey,
+    queryFn: ({ pageParam }) => fetchPage(pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled: options.enabled,
+    refetchInterval: options.refetchInterval,
   });
 }
 
-export function useAdminOrder(orderId: string) {
+/** Solo la primera página: recuento de inicio («50+» si hay más). */
+function useAdminQueueHead<T>(
+  queryKey: readonly unknown[],
+  fetchFirstPage: () => Promise<CursorPage<T>>,
+  enabled: boolean,
+) {
+  return useQuery({ queryKey, queryFn: fetchFirstPage, enabled, refetchInterval: 30_000 });
+}
+
+export function useAdminOrders(status?: OrderStatus) {
+  return useAdminList(
+    ["admin", "orders", "list", status ?? "ALL"],
+    (cursor) => adminPages.orders({ cursor, status }),
+    { refetchInterval: 30_000 },
+  );
+}
+
+export function useAdminOrder(orderId: string, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["admin", "orders", "detail", orderId],
     queryFn: async () =>
       adminOrderDetailSchema.parse(await apiGet(`/admin/orders/${orderId}`)),
-    enabled: Boolean(orderId),
+    enabled: Boolean(orderId) && (options.enabled ?? true),
     refetchInterval: 30_000,
   });
 }
 
-export function usePayouts(status?: "DUE" | "PAID_OUT") {
-  return useQuery({
-    queryKey: ["admin", "payouts", status ?? "ALL"],
-    queryFn: async () =>
-      z
-        .array(payoutSchema)
-        .parse(await apiGet("/admin/payouts", { limit: 50, ...(status ? { status } : {}) })),
-    refetchInterval: 30_000,
-  });
+export function usePayouts(status?: PayoutFilter) {
+  return useAdminList(
+    ["admin", "payouts", "list", status ?? "ALL"],
+    (cursor) => adminPages.payouts({ cursor, status }),
+    { refetchInterval: 30_000 },
+  );
+}
+
+export function usePayoutsHead(status: PayoutFilter, enabled: boolean) {
+  return useAdminQueueHead(
+    ["admin", "payouts", "head", status],
+    () => adminPages.payouts({ cursor: null, status }),
+    enabled,
+  );
 }
 
 export function useRefunds() {
-  return useQuery({
-    queryKey: ["admin", "refunds"],
-    queryFn: async () => z.array(refundSchema).parse(await apiGet("/admin/refunds", { limit: 50 })),
+  return useAdminList(["admin", "refunds", "list"], (cursor) => adminPages.refunds({ cursor }), {
     refetchInterval: 30_000,
   });
 }
 
-export function useDisputes(status?: string) {
-  return useQuery({
-    queryKey: ["admin", "disputes", status ?? "ALL"],
-    queryFn: async () =>
-      z
-        .array(disputeSchema)
-        .parse(await apiGet("/admin/disputes", { limit: 50, ...(status ? { status } : {}) })),
-    refetchInterval: 30_000,
-  });
+export function useRefundsHead(enabled: boolean) {
+  return useAdminQueueHead(["admin", "refunds", "head"], () => adminPages.refunds({ cursor: null }), enabled);
+}
+
+export function useDisputes(status?: DisputeFilter) {
+  return useAdminList(
+    ["admin", "disputes", "list", status ?? "ALL"],
+    (cursor) => adminPages.disputes({ cursor, status }),
+    { refetchInterval: 30_000 },
+  );
+}
+
+export function useDisputesHead(status: DisputeFilter, enabled: boolean) {
+  return useAdminQueueHead(
+    ["admin", "disputes", "head", status],
+    () => adminPages.disputes({ cursor: null, status }),
+    enabled,
+  );
 }
 
 /** Documento completo para búsquedas exactas (la API calcula el fingerprint). */
@@ -328,20 +423,19 @@ export interface DocumentQuery {
 
 /**
  * Búsqueda de usuarios. Con documento, el número viaja en el CUERPO de un POST
- * y nunca en la query string, que acaba en logs y en el historial (R-19).
+ * y nunca en la query string, que acaba en logs y en el historial (R-19). La
+ * búsqueda por documento es exacta (a lo sumo un usuario activo) y su endpoint no
+ * acepta cursor: se trata como una única página.
  */
 export function useAdminUsers(q: string, document?: DocumentQuery) {
-  return useQuery({
-    queryKey: ["admin", "users", q, document ?? null],
-    queryFn: async () =>
-      z
-        .array(adminUserSchema)
-        .parse(
-          document
-            ? await apiPost("/admin/users/search-by-document", { document })
-            : await apiGet("/admin/users", { limit: 50, ...(q ? { q } : {}) }),
-        ),
-  });
+  return useAdminList(["admin", "users", "list", q, document ?? null], async (cursor) =>
+    document
+      ? {
+          items: z.array(adminUserSchema).parse(await apiPost("/admin/users/search-by-document", { document })),
+          nextCursor: null,
+        }
+      : adminPages.users({ cursor, q }),
+  );
 }
 
 export function useAdminUser(userId: string | null) {
@@ -361,10 +455,7 @@ export function useActiveFlowSetting() {
 }
 
 export function useKycCases() {
-  return useQuery({
-    queryKey: ["admin", "kyc", "cases"],
-    queryFn: async () =>
-      z.array(kycCaseSchema).parse(await apiGet("/admin/kyc/cases", { limit: 50 })),
+  return useAdminList(["admin", "kyc", "queue"], (cursor) => adminPages.kycCases({ cursor }), {
     refetchInterval: 30_000,
   });
 }
@@ -392,19 +483,20 @@ export function useKycArtifactViewUrl(caseId: string, artifactId: string, enable
   });
 }
 
-/** Blocklist activa; con documento, búsqueda exacta por POST (R-19: nunca en la URL). */
+/**
+ * Blocklist activa. Con documento, búsqueda exacta por POST (R-19: nunca en la
+ * URL); ese endpoint no acepta cursor y devuelve a lo sumo el bloqueo activo del
+ * documento: se trata como una única página.
+ */
 export function useBlocklist(document?: DocumentQuery) {
-  return useQuery({
-    queryKey: ["admin", "identity", "blocklist", document ?? null],
-    queryFn: async () =>
-      z
-        .array(blocklistEntrySchema)
-        .parse(
-          document
-            ? await apiPost("/admin/identity/blocklist/search", { document })
-            : await apiGet("/admin/identity/blocklist", { limit: 50 }),
-        ),
-  });
+  return useAdminList(["admin", "identity", "blocklist", "list", document ?? null], async (cursor) =>
+    document
+      ? {
+          items: z.array(blocklistEntrySchema).parse(await apiPost("/admin/identity/blocklist/search", { document })),
+          nextCursor: null,
+        }
+      : adminPages.blocklist({ cursor }),
+  );
 }
 
 export function useTravelerRiskProfile(travelerProfileId: string | null) {
@@ -417,6 +509,20 @@ export function useTravelerRiskProfile(travelerProfileId: string | null) {
     enabled: Boolean(travelerProfileId),
   });
 }
+
+// ---------- exportaciones CSV ----------
+
+/**
+ * Todas las páginas de una cola para exportar, con tope de `EXPORT_ROW_CAP`
+ * filas (`truncated` avisa si la API tenía más).
+ */
+export const adminExports = {
+  payouts: (status?: PayoutFilter) =>
+    collectPages((cursor) => adminPages.payouts({ cursor, status, limit: EXPORT_PAGE_SIZE })),
+  refunds: () => collectPages((cursor) => adminPages.refunds({ cursor, limit: EXPORT_PAGE_SIZE })),
+  orders: (status?: OrderStatus) =>
+    collectPages((cursor) => adminPages.orders({ cursor, status, limit: EXPORT_PAGE_SIZE })),
+};
 
 // ---------- mutations ----------
 
@@ -540,6 +646,11 @@ export const useRegisterProcurement = adminMutation(
   (orderId: string) => apiPost(`/admin/orders/${orderId}/register-procurement`),
   "Compra registrada.",
   [["admin", "orders"], ["admin", "dashboard"]],
+  {
+    // R-52: la API exige el servicio pagado por el comprador. Los datos de pedido
+    // de admin no traen el estado del pago, así que la UI no puede anticiparlo.
+    PAYMENT_REQUIRED: "El comprador no ha pagado el servicio. Registra la compra cuando el pago esté confirmado.",
+  },
 );
 
 export const useRegisterTracking = adminMutation(
@@ -564,7 +675,7 @@ export const useDecideKycCase = adminMutation(
       reason: vars.reason,
     }),
   "Decisión KYC registrada.",
-  [["admin", "kyc"]],
+  [["admin", "kyc"], ["admin", "dashboard"]],
   {
     // R-18: un expediente APPROVED o REJECTED no admite una nueva decisión
     KYC_CASE_ALREADY_RESOLVED: "El expediente ya tiene una decisión final.",
@@ -579,13 +690,13 @@ export const useBlockDocument = adminMutation(
     reason: string;
   }) => apiPost("/admin/identity/blocklist", vars),
   "Documento bloqueado.",
-  [["admin", "identity", "blocklist"]],
+  [["admin", "identity", "blocklist"], ["admin", "dashboard"]],
 );
 
 export const useUnblockDocument = adminMutation(
   (id: string) => apiPost(`/admin/identity/blocklist/${id}/unblock`),
   "Documento desbloqueado.",
-  [["admin", "identity", "blocklist"]],
+  [["admin", "identity", "blocklist"], ["admin", "dashboard"]],
 );
 
 export const useSetTeamRoles = adminMutation(

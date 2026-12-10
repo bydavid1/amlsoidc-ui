@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { DollarSign, Percent, Wallet } from "lucide-react";
 import { ListCard, ListRow } from "@/components/data/list-card";
 import { StatCard } from "@/components/data/stat-card";
@@ -23,9 +23,13 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { useAdminOrders } from "@/features/admin/api";
-import { flowCode, flowName, formatMoney } from "@/features/admin/components/admin-format";
+import { adminExports, useAdminOrders } from "@/features/admin/api";
+import { flowCode, flowName, formatMoney, orderBadgeStatus } from "@/features/admin/components/admin-format";
 import { TableCard } from "@/features/admin/components/admin-ui";
+import { ExportCsvButton } from "@/features/admin/components/export-csv-button";
+import { LoadMore } from "@/features/admin/components/load-more";
+import { ORDER_FINANCE_COLUMNS } from "@/features/admin/exports";
+import { flattenPages } from "@/features/admin/pagination";
 
 const STATUSES: ("ALL" | OrderStatus)[] = [
   "ALL",
@@ -46,7 +50,7 @@ export default function AdminMoneyPage() {
   const [status, setStatus] = useState<"ALL" | OrderStatus>("ALL");
   const orders = useAdminOrders(status === "ALL" ? undefined : status);
 
-  const rows = orders.data ?? [];
+  const rows = useMemo(() => flattenPages(orders.data?.pages), [orders.data]);
   const totals = rows.reduce(
     (acc, o) => ({
       commission: acc.commission + o.platformFeeAmount,
@@ -56,7 +60,10 @@ export default function AdminMoneyPage() {
     { commission: 0, rewards: 0, volume: 0 },
   );
 
-  const totalsHint = `${rows.length} ${rows.length === 1 ? "pedido" : "pedidos"} del listado`;
+  // Los totales suman solo lo cargado: con más páginas, la nota lo indica.
+  const totalsHint = orders.hasNextPage
+    ? `Suma de ${rows.length} pedidos cargados. Hay más sin cargar.`
+    : `${rows.length} ${rows.length === 1 ? "pedido" : "pedidos"} del listado`;
 
   return (
     <PageContainer>
@@ -64,22 +71,29 @@ export default function AdminMoneyPage() {
         title="Finanzas"
         description="Desglose por pedido: precio, pago al viajero, comisión y total."
         actions={
-          <Select value={status} onValueChange={(v) => setStatus(v as "ALL" | OrderStatus)}>
-            <SelectTrigger size="sm" aria-label="Estado" className="sm:w-56">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {s === "ALL" ? "Todos los estados" : statusLabel(s)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <>
+            <Select value={status} onValueChange={(v) => setStatus(v as "ALL" | OrderStatus)}>
+              <SelectTrigger size="sm" aria-label="Estado" className="sm:w-56">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STATUSES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s === "ALL" ? "Todos los estados" : statusLabel(s)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <ExportCsvButton
+              load={() => adminExports.orders(status === "ALL" ? undefined : status)}
+              columns={ORDER_FINANCE_COLUMNS}
+              fileBase={status === "ALL" ? "finanzas" : `finanzas-${statusLabel(status)}`}
+            />
+          </>
         }
       />
 
-      {orders.isLoading ? (
+      {orders.isPending ? (
         <div className="space-y-8">
           <div aria-busy aria-label="Cargando" className="grid gap-4 sm:grid-cols-3">
             {[1, 2, 3].map((i) => (
@@ -88,7 +102,7 @@ export default function AdminMoneyPage() {
           </div>
           <ListSkeleton rows={5} />
         </div>
-      ) : orders.isError ? (
+      ) : orders.isError && !orders.data ? (
         <ErrorState title="No se pudieron cargar los pedidos" onRetry={() => void orders.refetch()} />
       ) : (
         <>
@@ -157,7 +171,7 @@ export default function AdminMoneyPage() {
                           <span className="text-body-text">· {flowName(o.flowType)}</span>
                         </TableCell>
                         <TableCell>
-                          <OrderStatusBadge status={o.fulfillmentStatus ?? o.status} />
+                          <OrderStatusBadge status={orderBadgeStatus(o.status, o.fulfillmentStatus)} />
                         </TableCell>
                         <TableCell className="text-right">
                           <span className="number-display text-sm">{formatMoney(o.estimatedPriceAmount)}</span>
@@ -201,7 +215,7 @@ export default function AdminMoneyPage() {
                     }
                     trailing={
                       <>
-                        <OrderStatusBadge status={o.fulfillmentStatus ?? o.status} />
+                        <OrderStatusBadge status={orderBadgeStatus(o.status, o.fulfillmentStatus)} />
                         <span className="number-display text-base font-semibold text-ink">
                           {formatMoney(o.buyerTotalAmount)}
                         </span>
@@ -210,6 +224,7 @@ export default function AdminMoneyPage() {
                   />
                 ))}
               </ListCard>
+              <LoadMore query={orders} loaded={rows.length} noun={["pedido cargado", "pedidos cargados"]} />
             </>
           )}
         </>

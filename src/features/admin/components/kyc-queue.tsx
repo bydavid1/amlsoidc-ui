@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useMemo } from "react";
 import { ListCard, ListRow } from "@/components/data/list-card";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -12,24 +13,27 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useKycCases } from "@/features/admin/api";
 import { documentTypeLabel } from "@/features/admin/kyc-format";
+import { flattenPages } from "@/features/admin/pagination";
 import { formatDateTime, personLabel } from "./admin-format";
 import { KycStatusBadge, PersonAvatar, TableCard } from "./admin-ui";
+import { LoadMore } from "./load-more";
 
 export function KycQueue() {
   const cases = useKycCases();
+  const rows = useMemo(() => flattenPages(cases.data?.pages), [cases.data]);
 
   return (
     <PageContainer>
       <PageHeader
         title="Verificación KYC"
-        description="Expedientes enviados, en revisión o con reintento solicitado."
+        description="Expedientes enviados, en revisión o con reintento solicitado. Orden de envío, el más antiguo primero."
       />
 
-      {cases.isLoading ? (
+      {cases.isPending ? (
         <ListSkeleton rows={4} />
-      ) : cases.isError ? (
+      ) : cases.isError && !cases.data ? (
         <ErrorState title="No se pudo cargar la cola de KYC" onRetry={() => void cases.refetch()} />
-      ) : (cases.data ?? []).length === 0 ? (
+      ) : rows.length === 0 ? (
         <EmptyState illustration={<IdentityIllustration />} title="Sin expedientes pendientes" />
       ) : (
         <>
@@ -46,7 +50,7 @@ export function KycQueue() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {cases.data?.map((kycCase) => {
+                {rows.map((kycCase) => {
                   const user = kycCase.travelerProfile.user;
                   const name = personLabel(user.firstName, user.email);
                   return (
@@ -84,7 +88,7 @@ export function KycQueue() {
             </Table>
           </TableCard>
           <ListCard className="lg:hidden">
-            {cases.data?.map((kycCase) => {
+            {rows.map((kycCase) => {
               const user = kycCase.travelerProfile.user;
               const name = personLabel(user.firstName, user.email);
               return (
@@ -107,6 +111,7 @@ export function KycQueue() {
               );
             })}
           </ListCard>
+          <LoadMore query={cases} loaded={rows.length} noun={["expediente cargado", "expedientes cargados"]} />
         </>
       )}
     </PageContainer>

@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { flowCode, flowLabel, flowName, formatMoney, personLabel, roleLabel } from "./admin-format";
+import {
+  flowCode,
+  flowLabel,
+  flowName,
+  flowStepLabel,
+  flowStepTextClass,
+  formatMoney,
+  orderBadgeStatus,
+  orderStep,
+  personLabel,
+  roleLabel,
+} from "./admin-format";
 
 describe("admin-format", () => {
   it("formatea importes con símbolo y separador de miles", () => {
@@ -29,5 +40,24 @@ describe("admin-format", () => {
     expect(personLabel(null, "a@b.test")).toBe("a@b.test");
     expect(personLabel("  ", "a@b.test")).toBe("a@b.test");
     expect(personLabel("Diego", "a@b.test")).toBe("Diego");
+  });
+
+  it("traduce los pasos propios de la consola y delega el resto en statusLabel", () => {
+    expect(flowStepLabel("IN_TRANSIT_TO_HUB")).toBe("En camino al hub");
+    expect(flowStepLabel("BUYER_CONFIRMED_DELIVERY")).toBe("Entrega confirmada por el comprador");
+    expect(flowStepLabel("ORDER_COMPLETED")).toBe("Completado");
+    expect(flowStepLabel("AWAITING_PURCHASE")).toBe("Compra pendiente");
+    expect(flowStepLabel("DESCONOCIDO")).toBe("DESCONOCIDO");
+    expect(flowStepTextClass("ORDER_COMPLETED")).toBe("text-semantic-up");
+  });
+
+  it("la insignia muestra el estado de excepción por encima del sub-flujo", () => {
+    expect(orderBadgeStatus("CANCELLED", "AWAITING_PURCHASE")).toBe("CANCELLED");
+    expect(orderBadgeStatus("DISPUTED", "AWAITING_PURCHASE")).toBe("DISPUTED");
+    expect(orderBadgeStatus("EXPIRED", null)).toBe("EXPIRED");
+    expect(orderBadgeStatus("ASSIGNED", "AWAITING_PURCHASE")).toBe("AWAITING_PURCHASE");
+    expect(orderBadgeStatus("PENDING_ASSIGNMENT", null)).toBe("PENDING_ASSIGNMENT");
+    expect(orderStep("CANCELLED", "AWAITING_PURCHASE")).toBe("CANCELLED");
+    expect(orderStep("IN_TRANSIT", "IN_TRANSIT_TO_HUB")).toBe("IN_TRANSIT_TO_HUB");
   });
 });

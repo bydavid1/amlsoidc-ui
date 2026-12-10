@@ -27,6 +27,9 @@ import {
   type DocumentForm,
   EMPTY_DOCUMENT,
 } from "@/features/admin/components/document-fields";
+import { LoadMore } from "@/features/admin/components/load-more";
+import { flattenPages } from "@/features/admin/pagination";
+import { useDebouncedValue } from "@/features/admin/use-debounced-value";
 
 type DocumentSearch = DocumentForm;
 
@@ -44,7 +47,10 @@ export default function AdminUsersPage() {
     () => (isCompleteDocument(document) ? document : undefined),
     [document],
   );
-  const users = useAdminUsers(documentParams ? "" : q, documentParams);
+  // La búsqueda por texto espera a que se deje de escribir: una petición por término, no por tecla.
+  const debouncedQ = useDebouncedValue(q.trim(), 300);
+  const users = useAdminUsers(documentParams ? "" : debouncedQ, documentParams);
+  const rows = useMemo(() => flattenPages(users.data?.pages), [users.data]);
   const hasDocumentInput = Boolean(document.countryIso2 || document.type || document.number);
 
   function clearAll() {
@@ -96,11 +102,11 @@ export default function AdminUsersPage() {
         </div>
       </section>
 
-      {users.isLoading ? (
+      {users.isPending ? (
         <ListSkeleton rows={5} />
-      ) : users.isError ? (
+      ) : users.isError && !users.data ? (
         <ErrorState title="No se pudieron cargar los usuarios" onRetry={() => void users.refetch()} />
-      ) : (users.data ?? []).length === 0 ? (
+      ) : rows.length === 0 ? (
         <EmptyState
           illustration={<SearchIllustration />}
           title="Sin resultados"
@@ -128,7 +134,7 @@ export default function AdminUsersPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {users.data?.map((u) => {
+                {rows.map((u) => {
                   const name = personLabel(u.firstName, u.email);
                   return (
                     <TableRow key={u.id}>
@@ -172,7 +178,7 @@ export default function AdminUsersPage() {
             </Table>
           </TableCard>
           <ListCard className="lg:hidden">
-            {users.data?.map((u) => {
+            {rows.map((u) => {
               const name = personLabel(u.firstName, u.email);
               return (
                 <ListRow
@@ -191,6 +197,7 @@ export default function AdminUsersPage() {
               );
             })}
           </ListCard>
+          <LoadMore query={users} loaded={rows.length} noun={["usuario cargado", "usuarios cargados"]} />
         </>
       )}
     </PageContainer>

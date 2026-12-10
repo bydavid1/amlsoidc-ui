@@ -30,6 +30,7 @@ import { shortId } from "@/features/admin/kyc-format";
 import { ApiError } from "@/lib/api/types";
 import { formatDate, formatDateTime, personLabel } from "./admin-format";
 import { PersonAvatar, RoleBadges, SectionCard, UserStatusBadge } from "./admin-ui";
+import { CopyableValue } from "./copy-button";
 
 const BACK = { href: "/admin/usuarios", label: "Usuarios" };
 
@@ -223,7 +224,7 @@ export function UserProfile({ userId }: { userId: string }) {
         <SectionCard title="Datos de la cuenta" icon={UserRound}>
           <DetailList>
             <DetailItem label="Correo">
-              <span className="break-all">{user.email}</span>
+              <CopyableValue value={user.email} label="correo del usuario" />
             </DetailItem>
             <DetailItem label="Teléfono">
               {user.phone ? <span className="number-display text-sm">{user.phone}</span> : "—"}

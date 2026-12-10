@@ -32,8 +32,10 @@ import {
   useUnblockDocument,
 } from "@/features/admin/api";
 import { documentTypeLabel, shortId } from "@/features/admin/kyc-format";
+import { flattenPages } from "@/features/admin/pagination";
 import { formatDateTime } from "./admin-format";
 import { TableCard } from "./admin-ui";
+import { LoadMore } from "./load-more";
 import { DocumentFields, DocumentForm, EMPTY_DOCUMENT } from "./document-fields";
 
 function isCompleteDocument(
@@ -173,6 +175,7 @@ export function BlocklistManager() {
     [search],
   );
   const blocklist = useBlocklist(searchDocument);
+  const rows = useMemo(() => flattenPages(blocklist.data?.pages), [blocklist.data]);
   const hasSearchInput = Boolean(search.countryIso2 || search.type || search.number);
 
   return (
@@ -225,11 +228,11 @@ export function BlocklistManager() {
         </form>
       </section>
 
-      {blocklist.isLoading ? (
+      {blocklist.isPending ? (
         <ListSkeleton rows={3} />
-      ) : blocklist.isError ? (
+      ) : blocklist.isError && !blocklist.data ? (
         <ErrorState title="No se pudieron cargar los documentos bloqueados" onRetry={() => void blocklist.refetch()} />
-      ) : (blocklist.data ?? []).length === 0 ? (
+      ) : rows.length === 0 ? (
         searchDocument ? (
           <EmptyState
             illustration={<SearchIllustration />}
@@ -258,7 +261,7 @@ export function BlocklistManager() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {blocklist.data?.map((entry) => (
+                {rows.map((entry) => (
                   <TableRow key={entry.id}>
                     <TableCell className="whitespace-nowrap">
                       <p className="font-medium text-ink">
@@ -284,7 +287,7 @@ export function BlocklistManager() {
             </Table>
           </TableCard>
           <ListCard className="lg:hidden">
-            {blocklist.data?.map((entry) => (
+            {rows.map((entry) => (
               <ListRow
                 key={entry.id}
                 leading={<IconTile icon={Ban} tone="neutral" />}
@@ -300,6 +303,7 @@ export function BlocklistManager() {
               />
             ))}
           </ListCard>
+          <LoadMore query={blocklist} loaded={rows.length} noun={["documento cargado", "documentos cargados"]} />
         </>
       )}
     </PageContainer>

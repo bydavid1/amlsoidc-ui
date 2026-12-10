@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleCheck, ShieldAlert } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ListCard, ListRow } from "@/components/data/list-card";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -23,7 +23,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dispute, useDisputes, useResolveDispute } from "@/features/admin/api";
 import { formatDateTime } from "@/features/admin/components/admin-format";
 import { QueueSection, StatusPill, TableCard } from "@/features/admin/components/admin-ui";
+import { LoadMore } from "@/features/admin/components/load-more";
 import { shortId } from "@/features/admin/kyc-format";
+import { flattenPages, loadedCountLabel } from "@/features/admin/pagination";
 
 const DISPUTE_STATUS: Record<Dispute["status"], { label: string; toneClass: string }> = {
   OPEN: { label: "Abierta", toneClass: "text-semantic-down" },
@@ -155,29 +157,42 @@ function DisputeTable({ disputes, withAction }: { disputes: Dispute[]; withActio
 export default function AdminDisputesPage() {
   const open = useDisputes("OPEN");
   const closed = useDisputes("RESOLVED");
+  const openRows = useMemo(() => flattenPages(open.data?.pages), [open.data]);
+  const closedRows = useMemo(() => flattenPages(closed.data?.pages), [closed.data]);
 
   return (
     <PageContainer>
       <PageHeader title="Disputas" />
 
-      <QueueSection title="Abiertas" icon={ShieldAlert} count={open.data?.length}>
-        {open.isLoading ? (
+      <QueueSection
+        title="Abiertas"
+        icon={ShieldAlert}
+        count={open.data ? loadedCountLabel(openRows.length, open.hasNextPage) : undefined}
+      >
+        {open.isPending ? (
           <ListSkeleton rows={3} />
-        ) : open.isError ? (
+        ) : open.isError && !open.data ? (
           <ErrorState title="No se pudieron cargar las disputas" onRetry={() => void open.refetch()} />
-        ) : (open.data ?? []).length === 0 ? (
+        ) : openRows.length === 0 ? (
           <EmptyState illustration={<SuccessIllustration />} title="Sin disputas abiertas" />
         ) : (
-          <DisputeTable disputes={open.data ?? []} withAction />
+          <>
+            <DisputeTable disputes={openRows} withAction />
+            <LoadMore query={open} loaded={openRows.length} noun={["disputa cargada", "disputas cargadas"]} />
+          </>
         )}
       </QueueSection>
 
-      <QueueSection title="Resueltas recientemente" icon={CircleCheck} count={closed.data?.length}>
-        {closed.isLoading ? (
+      <QueueSection
+        title="Resueltas recientemente"
+        icon={CircleCheck}
+        count={closed.data ? loadedCountLabel(closedRows.length, closed.hasNextPage) : undefined}
+      >
+        {closed.isPending ? (
           <ListSkeleton rows={2} />
-        ) : closed.isError ? (
+        ) : closed.isError && !closed.data ? (
           <ErrorState title="No se pudieron cargar las disputas resueltas" onRetry={() => void closed.refetch()} />
-        ) : (closed.data ?? []).length === 0 ? (
+        ) : closedRows.length === 0 ? (
           <EmptyState
             compact
             illustration={<SuccessIllustration />}
@@ -185,7 +200,10 @@ export default function AdminDisputesPage() {
             className="rounded-[24px] border border-dashed border-hairline"
           />
         ) : (
-          <DisputeTable disputes={closed.data ?? []} withAction={false} />
+          <>
+            <DisputeTable disputes={closedRows} withAction={false} />
+            <LoadMore query={closed} loaded={closedRows.length} noun={["disputa cargada", "disputas cargadas"]} />
+          </>
         )}
       </QueueSection>
     </PageContainer>

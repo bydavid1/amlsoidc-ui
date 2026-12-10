@@ -1,7 +1,9 @@
 "use client";
 
 import { History, RotateCcw, Wallet } from "lucide-react";
+import { useMemo, useState } from "react";
 import { ListCard, ListRow } from "@/components/data/list-card";
+import { ConfirmDialog } from "@/components/feedback/confirm-dialog";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
 import { IconTile } from "@/components/feedback/icon-tile";
@@ -10,10 +12,13 @@ import { PaymentIllustration, SuccessIllustration } from "@/components/illustrat
 import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
+  adminExports,
   Payout,
   Refund,
+  useAdminOrder,
   useMarkPayoutPaid,
   useMarkRefunded,
   usePayouts,
@@ -21,7 +26,11 @@ import {
 } from "@/features/admin/api";
 import { formatDate, formatMoney } from "@/features/admin/components/admin-format";
 import { QueueSection, StatusPill, TableCard } from "@/features/admin/components/admin-ui";
+import { ExportCsvButton } from "@/features/admin/components/export-csv-button";
+import { LoadMore } from "@/features/admin/components/load-more";
+import { PAYOUT_COLUMNS, REFUND_COLUMNS } from "@/features/admin/exports";
 import { shortId } from "@/features/admin/kyc-format";
+import { flattenPages, loadedCountLabel } from "@/features/admin/pagination";
 
 const EMPTY_BORDER = "rounded-[24px] border border-dashed border-hairline";
 
@@ -29,14 +38,37 @@ function travelerName(p: Payout): string {
   return p.travelerFirstName ?? "Viajero sin nombre";
 }
 
-function DuePayouts({ payouts }: { payouts: Payout[] }) {
+/** «Marcar como pagado»: el pago al viajero se registra como ejecutado. Sin deshacer en la API. */
+function MarkPaidDialog({ payout }: { payout: Payout }) {
   const markPaid = useMarkPayoutPaid();
 
-  const action = (p: Payout) => (
-    <Button size="sm" disabled={markPaid.isPending} onClick={() => markPaid.mutate(p.paymentId)}>
-      Marcar como pagado
-    </Button>
+  return (
+    <ConfirmDialog
+      trigger={<Button size="sm">Marcar como pagado</Button>}
+      title="Marcar como pagado"
+      description="Registra que el pago al viajero ya se ejecutó. No se puede deshacer."
+      details={[
+        { label: "Viajero", value: travelerName(payout) },
+        {
+          label: "Teléfono",
+          value: payout.travelerPhone ? <span className="number-display text-sm">{payout.travelerPhone}</span> : "—",
+        },
+        { label: "Pedido", value: payout.productName },
+        {
+          label: "Importe",
+          value: <span className="number-display text-base font-semibold">{formatMoney(payout.rewardAmount)}</span>,
+        },
+      ]}
+      confirmLabel="Marcar como pagado"
+      pendingLabel="Marcando…"
+      pending={markPaid.isPending}
+      onConfirm={(close) => markPaid.mutate(payout.paymentId, { onSuccess: close })}
+    />
   );
+}
+
+function DuePayouts({ payouts }: { payouts: Payout[] }) {
+  const action = (p: Payout) => <MarkPaidDialog payout={p} />;
 
   return (
     <>
@@ -92,19 +124,49 @@ function DuePayouts({ payouts }: { payouts: Payout[] }) {
   );
 }
 
-function PendingRefunds({ refunds }: { refunds: Refund[] }) {
+/**
+ * «Marcar como reembolsado». `GET /admin/refunds` no trae comprador ni producto:
+ * se leen del pedido (`GET /admin/orders/:id`) al abrir el diálogo.
+ */
+function MarkRefundedDialog({ refund }: { refund: Refund }) {
+  const [open, setOpen] = useState(false);
   const markRefunded = useMarkRefunded();
+  const order = useAdminOrder(refund.orderId, { enabled: open });
 
-  const action = (r: Refund) => (
-    <Button
-      size="sm"
-      variant="secondary"
-      disabled={markRefunded.isPending}
-      onClick={() => markRefunded.mutate(r.paymentId)}
-    >
-      Marcar como reembolsado
-    </Button>
+  const fromOrder = (value: (o: NonNullable<typeof order.data>) => React.ReactNode) =>
+    order.data ? value(order.data) : order.isError ? "No disponible" : <Skeleton className="ml-auto h-4 w-40" />;
+
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <Button size="sm" variant="secondary">
+          Marcar como reembolsado
+        </Button>
+      }
+      title="Marcar como reembolsado"
+      description="Registra que el reembolso al comprador ya se ejecutó. No se puede deshacer."
+      details={[
+        { label: "Comprador", value: fromOrder((o) => <span className="break-all">{o.buyerEmail}</span>) },
+        { label: "Pedido", value: fromOrder((o) => o.productName) },
+        {
+          label: "Importe",
+          value: (
+            <span className="number-display text-base font-semibold">{formatMoney(refund.amount, refund.currency)}</span>
+          ),
+        },
+      ]}
+      confirmLabel="Marcar como reembolsado"
+      pendingLabel="Marcando…"
+      pending={markRefunded.isPending}
+      onConfirm={(close) => markRefunded.mutate(refund.paymentId, { onSuccess: close })}
+    />
   );
+}
+
+function PendingRefunds({ refunds }: { refunds: Refund[] }) {
+  const action = (r: Refund) => <MarkRefundedDialog refund={r} />;
 
   return (
     <>
@@ -218,28 +280,61 @@ export default function AdminPayoutsPage() {
   const paid = usePayouts("PAID_OUT");
   const refunds = useRefunds();
 
+  const dueRows = useMemo(() => flattenPages(due.data?.pages), [due.data]);
+  const paidRows = useMemo(() => flattenPages(paid.data?.pages), [paid.data]);
+  const refundRows = useMemo(() => flattenPages(refunds.data?.pages), [refunds.data]);
+
   return (
     <PageContainer>
       <PageHeader title="Pagos y reembolsos" description="Pagos pendientes a viajeros y reembolsos a compradores." />
 
-      <QueueSection title="Pagos pendientes a viajeros" icon={Wallet} count={due.data?.length}>
-        {due.isLoading ? (
+      <QueueSection
+        title="Pagos pendientes a viajeros"
+        icon={Wallet}
+        count={due.data ? loadedCountLabel(dueRows.length, due.hasNextPage) : undefined}
+        actions={
+          dueRows.length > 0 && (
+            <ExportCsvButton
+              load={() => adminExports.payouts("DUE")}
+              columns={PAYOUT_COLUMNS}
+              fileBase="pagos-al-viajero"
+            />
+          )
+        }
+      >
+        {due.isPending ? (
           <ListSkeleton rows={3} />
-        ) : due.isError ? (
+        ) : due.isError && !due.data ? (
           <ErrorState title="No se pudieron cargar los pagos pendientes" onRetry={() => void due.refetch()} />
-        ) : (due.data ?? []).length === 0 ? (
+        ) : dueRows.length === 0 ? (
           <EmptyState illustration={<SuccessIllustration />} title="Sin pagos pendientes" />
         ) : (
-          <DuePayouts payouts={due.data ?? []} />
+          <>
+            <DuePayouts payouts={dueRows} />
+            <LoadMore query={due} loaded={dueRows.length} noun={["pago cargado", "pagos cargados"]} />
+          </>
         )}
       </QueueSection>
 
-      <QueueSection title="Reembolsos pendientes" icon={RotateCcw} count={refunds.data?.length}>
-        {refunds.isLoading ? (
+      <QueueSection
+        title="Reembolsos pendientes"
+        icon={RotateCcw}
+        count={refunds.data ? loadedCountLabel(refundRows.length, refunds.hasNextPage) : undefined}
+        actions={
+          refundRows.length > 0 && (
+            <ExportCsvButton
+              load={() => adminExports.refunds()}
+              columns={REFUND_COLUMNS}
+              fileBase="reembolsos-pendientes"
+            />
+          )
+        }
+      >
+        {refunds.isPending ? (
           <ListSkeleton rows={2} />
-        ) : refunds.isError ? (
+        ) : refunds.isError && !refunds.data ? (
           <ErrorState title="No se pudieron cargar los reembolsos" onRetry={() => void refunds.refetch()} />
-        ) : (refunds.data ?? []).length === 0 ? (
+        ) : refundRows.length === 0 ? (
           <EmptyState
             compact
             illustration={<PaymentIllustration />}
@@ -247,16 +342,32 @@ export default function AdminPayoutsPage() {
             className={EMPTY_BORDER}
           />
         ) : (
-          <PendingRefunds refunds={refunds.data ?? []} />
+          <>
+            <PendingRefunds refunds={refundRows} />
+            <LoadMore query={refunds} loaded={refundRows.length} noun={["reembolso cargado", "reembolsos cargados"]} />
+          </>
         )}
       </QueueSection>
 
-      <QueueSection title="Historial de pagos" icon={History} count={paid.data?.length}>
-        {paid.isLoading ? (
+      <QueueSection
+        title="Historial de pagos"
+        icon={History}
+        count={paid.data ? loadedCountLabel(paidRows.length, paid.hasNextPage) : undefined}
+        actions={
+          paidRows.length > 0 && (
+            <ExportCsvButton
+              load={() => adminExports.payouts("PAID_OUT")}
+              columns={PAYOUT_COLUMNS}
+              fileBase="pagos-al-viajero-historial"
+            />
+          )
+        }
+      >
+        {paid.isPending ? (
           <ListSkeleton rows={2} />
-        ) : paid.isError ? (
+        ) : paid.isError && !paid.data ? (
           <ErrorState title="No se pudo cargar el historial" onRetry={() => void paid.refetch()} />
-        ) : (paid.data ?? []).length === 0 ? (
+        ) : paidRows.length === 0 ? (
           <EmptyState
             compact
             illustration={<PaymentIllustration />}
@@ -264,7 +375,10 @@ export default function AdminPayoutsPage() {
             className={EMPTY_BORDER}
           />
         ) : (
-          <PaidPayouts payouts={paid.data ?? []} />
+          <>
+            <PaidPayouts payouts={paidRows} />
+            <LoadMore query={paid} loaded={paidRows.length} noun={["pago cargado", "pagos cargados"]} />
+          </>
         )}
       </QueueSection>
     </PageContainer>

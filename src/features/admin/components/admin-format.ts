@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { statusLabel, statusTextClass } from "@/components/status/order-status";
 import { teamRoleLabel } from "@/features/admin/roles";
 
 /**
@@ -94,4 +95,42 @@ export function roleLabel(role: string): string {
 /** Nombre visible de una persona: nombre o, si no hay, correo. */
 export function personLabel(firstName: string | null | undefined, email: string): string {
   return firstName?.trim() ? firstName : email;
+}
+
+/**
+ * Pasos que solo calcula `GET /admin/orders` (`flowStep`) y que no son un
+ * estado del pedido ni del sub-flujo: sin esto se verían en crudo.
+ */
+const ADMIN_FLOW_STEPS: Record<string, { label: string; toneOf: string }> = {
+  IN_TRANSIT_TO_HUB: { label: "En camino al hub", toneOf: "IN_TRANSIT" },
+  BUYER_CONFIRMED_DELIVERY: { label: "Entrega confirmada por el comprador", toneOf: "DELIVERED" },
+  ORDER_COMPLETED: { label: "Completado", toneOf: "COMPLETED" },
+};
+
+/** Etiqueta del paso actual del pedido en la consola. */
+export function flowStepLabel(step: string): string {
+  return ADMIN_FLOW_STEPS[step]?.label ?? statusLabel(step);
+}
+
+/** Clase de color (solo texto) del paso, con el tono del estado equivalente. */
+export function flowStepTextClass(step: string): string {
+  return statusTextClass(ADMIN_FLOW_STEPS[step]?.toneOf ?? step);
+}
+
+/** Estados de excepción del backbone: mandan sobre el sub-flujo, que queda congelado. */
+const EXCEPTION_STATUSES = new Set(["CANCELLED", "DISPUTED", "EXPIRED", "DELIVERY_FAILED"]);
+
+/**
+ * Estado que se muestra en la insignia de un pedido de la consola. El sub-flujo
+ * no se mueve al cancelar o disputar: un pedido cancelado conserva
+ * `AWAITING_PURCHASE` y, sin esta regla, se veía como «Compra pendiente».
+ */
+export function orderBadgeStatus(status: string, fulfillmentStatus: string | null): string {
+  if (EXCEPTION_STATUSES.has(status)) return status;
+  return fulfillmentStatus ?? status;
+}
+
+/** Paso para filtrar y mostrar en la cola: un estado de excepción manda sobre `flowStep`. */
+export function orderStep(status: string, flowStep: string): string {
+  return EXCEPTION_STATUSES.has(status) ? status : flowStep;
 }

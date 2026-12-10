@@ -48,6 +48,7 @@ import {
 import { ApiError } from "@/lib/api/types";
 import { formatDateTime, personLabel } from "./admin-format";
 import { KycStatusBadge, SectionCard } from "./admin-ui";
+import { CopyableValue } from "./copy-button";
 
 /** Estados que admiten decisión. APPROVED y REJECTED son finales: la API responde 409 (R-18). */
 const ACTIVE_STATUSES = ["SUBMITTED", "IN_REVIEW", "RETRY_REQUESTED"];
@@ -245,7 +246,7 @@ export function KycCaseDetail({ caseId }: { caseId: string }) {
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <KycStatusBadge status={kycCase.status} />
-            <span className="break-all">{traveler.email}</span>
+            <CopyableValue value={traveler.email} label="correo del viajero" />
           </span>
         }
         actions={

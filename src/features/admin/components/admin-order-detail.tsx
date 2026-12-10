@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ClipboardCheck, History, Info, Receipt, Route, Star } from "lucide-react";
+import { ClipboardCheck, History, Info, Receipt, Route } from "lucide-react";
 import { DetailItem, DetailList } from "@/components/data/detail-list";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { ErrorState } from "@/components/feedback/error-state";
@@ -11,105 +11,35 @@ import { PageContainer } from "@/components/layout/page-container";
 import { PageHeader } from "@/components/layout/page-header";
 import { OrderStatusBadge } from "@/components/status/order-status-badge";
 import { OrderTimeline } from "@/components/status/order-timeline";
-import { OrderStatus, statusLabel } from "@/components/status/order-status";
+import { OrderStatus } from "@/components/status/order-status";
 import { StatusStepper } from "@/components/status/status-stepper";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  useAdminOrder,
-  useConfirmHubReception,
-  useDispatchToBuyer,
-  useRegisterProcurement,
-  useRegisterTracking,
-} from "@/features/admin/api";
+import { useAdminOrder, useDispatchToBuyer, useRegisterTracking } from "@/features/admin/api";
 import { SIZE_UI, SizeCategory } from "@/features/orders/schemas";
 import { ApiError } from "@/lib/api/types";
-import { cn } from "@/lib/utils";
-import { flowDescription, flowLabel, formatDateTime, formatMoney } from "./admin-format";
+import {
+  flowDescription,
+  flowLabel,
+  flowStepLabel,
+  formatDateTime,
+  formatMoney,
+  orderBadgeStatus,
+  orderStep,
+} from "./admin-format";
 import { SectionCard } from "./admin-ui";
+import { CopyableValue } from "./copy-button";
+import { HubReceptionDialog } from "./hub-reception-dialog";
+import { ProcurementDialog } from "./procurement-dialog";
+import { awaitingBuyerPayment, operatorAction } from "../operator-action";
 
 const BACK = { href: "/admin/operacion", label: "Pedidos" };
 
 function sizeLabel(size: string): string {
   return size in SIZE_UI ? SIZE_UI[size as SizeCategory].label : size;
-}
-
-function HubReceptionDialog({ orderId, productName }: { orderId: string; productName: string }) {
-  const [open, setOpen] = useState(false);
-  const [score, setScore] = useState(0);
-  const confirm = useConfirmHubReception();
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button>Confirmar recepción en hub</Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Confirmar recepción en hub</DialogTitle>
-          <DialogDescription>{productName}</DialogDescription>
-        </DialogHeader>
-        <Alert variant="info">
-          <Info />
-          <AlertDescription>
-            El pedido pasa a «{statusLabel("READY_FOR_DELIVERY")}» y se libera el pago al viajero.
-          </AlertDescription>
-        </Alert>
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-medium text-ink">Calificación del viajero (opcional)</legend>
-          <div className="flex gap-1">
-            {[1, 2, 3, 4, 5].map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-label={`${v} de 5`}
-                aria-pressed={score >= v}
-                onClick={() => setScore(v === score ? 0 : v)}
-                className="inline-flex size-11 items-center justify-center rounded-full outline-none transition-colors hover:bg-surface-soft focus-visible:ring-4 focus-visible:ring-primary/20"
-              >
-                <Star
-                  aria-hidden
-                  className={cn(
-                    "size-7",
-                    score >= v ? "fill-accent-yellow text-accent-yellow" : "text-hairline",
-                  )}
-                />
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">Cancelar</Button>
-          </DialogClose>
-          <Button
-            disabled={confirm.isPending}
-            onClick={() =>
-              confirm.mutate(
-                { orderId, travelerScore: score || undefined },
-                { onSuccess: () => setOpen(false) },
-              )
-            }
-          >
-            {confirm.isPending ? "Confirmando…" : "Confirmar recepción"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 function DetailSkeleton() {
@@ -130,7 +60,6 @@ function DetailSkeleton() {
 
 export function AdminOrderDetail({ orderId }: { orderId: string }) {
   const query = useAdminOrder(orderId);
-  const registerProcurement = useRegisterProcurement();
   const registerTracking = useRegisterTracking();
   const dispatchToBuyer = useDispatchToBuyer();
 
@@ -139,33 +68,13 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
   const order = query.data;
 
   const actions = useMemo(() => {
-    if (!order) {
-      return {
-        canRegisterProcurement: false,
-        canRegisterTracking: false,
-        canConfirmHubReception: false,
-        canDispatchToBuyer: false,
-      };
-    }
-
-    const isFlowBOrC =
-      order.flowType === "BRINGO_PURCHASES_DIRECT_DELIVERY" ||
-      order.flowType === "BRINGO_PURCHASES_HUB_DELIVERY";
-
-    const inSourcingWindow = order.status === "ASSIGNED" || order.status === "SOURCING";
-
+    const action = order ? operatorAction(order) : null;
     return {
-      canRegisterProcurement:
-        isFlowBOrC && inSourcingWindow && order.fulfillmentStatus === "AWAITING_PURCHASE",
-      canRegisterTracking: isFlowBOrC && inSourcingWindow && order.fulfillmentStatus === "PURCHASED",
-      canConfirmHubReception:
-        order.flowType === "BRINGO_PURCHASES_HUB_DELIVERY" &&
-        order.status === "IN_TRANSIT" &&
-        order.fulfillmentStatus === "RECEIVED_BY_TRAVELER",
-      canDispatchToBuyer:
-        order.flowType === "BRINGO_PURCHASES_HUB_DELIVERY" &&
-        order.status === "READY_FOR_DELIVERY" &&
-        order.fulfillmentStatus === "HUB_RECEIVED_BY_BRINGO",
+      canRegisterProcurement: action === "REGISTER_PROCUREMENT",
+      canRegisterTracking: action === "REGISTER_TRACKING",
+      canConfirmHubReception: action === "CONFIRM_HUB_RECEPTION",
+      canDispatchToBuyer: action === "DISPATCH_TO_BUYER",
+      awaitingBuyerPayment: order ? awaitingBuyerPayment(order) : false,
     };
   }, [order]);
 
@@ -197,6 +106,7 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
   }
 
   const traveler = order.travelerName ?? order.travelerEmail ?? "Sin viajero asignado";
+  const travelerEmail = order.travelerEmail;
   const isFlowA = order.flowType === "TRAVELER_PURCHASES_PRODUCT";
   const hasAnyAction =
     actions.canRegisterProcurement ||
@@ -212,7 +122,7 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
         title={order.productName}
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <OrderStatusBadge status={order.fulfillmentStatus ?? order.status} />
+            <OrderStatusBadge status={orderBadgeStatus(order.status, order.fulfillmentStatus)} />
             <span>{flowLabel(order.flowType)}</span>
           </span>
         }
@@ -234,20 +144,19 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
             </Alert>
           )}
 
-          {!isFlowA && !hasAnyAction && (
+          {actions.awaitingBuyerPayment && (
+            <p className="body-sm text-body-text">
+              Pago del comprador pendiente. La compra se registra cuando el pago esté confirmado.
+            </p>
+          )}
+
+          {!isFlowA && !hasAnyAction && !actions.awaitingBuyerPayment && (
             <p className="body-sm text-body-text">Sin acciones disponibles en el estado actual.</p>
           )}
 
           {(actions.canRegisterProcurement || actions.canDispatchToBuyer || actions.canConfirmHubReception) && (
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              {actions.canRegisterProcurement && (
-                <Button
-                  disabled={registerProcurement.isPending}
-                  onClick={() => registerProcurement.mutate(order.id)}
-                >
-                  {registerProcurement.isPending ? "Registrando…" : "Registrar compra"}
-                </Button>
-              )}
+              {actions.canRegisterProcurement && <ProcurementDialog order={order} />}
 
               {actions.canDispatchToBuyer && (
                 <Button
@@ -258,9 +167,7 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
                 </Button>
               )}
 
-              {actions.canConfirmHubReception && (
-                <HubReceptionDialog orderId={order.id} productName={order.productName} />
-              )}
+              {actions.canConfirmHubReception && <HubReceptionDialog order={order} />}
             </div>
           )}
 
@@ -303,13 +210,23 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard title="Datos del pedido" icon={Info}>
           <DetailList>
-            <DetailItem label="Comprador">{order.buyerEmail}</DetailItem>
+            <DetailItem label="ID del pedido">
+              <CopyableValue value={order.id} label="ID del pedido" mono />
+            </DetailItem>
+            <DetailItem label="Comprador">
+              <CopyableValue value={order.buyerEmail} label="correo del comprador" />
+            </DetailItem>
             <DetailItem label="Viajero">{traveler}</DetailItem>
+            {travelerEmail && (
+              <DetailItem label="Correo del viajero">
+                <CopyableValue value={travelerEmail} label="correo del viajero" />
+              </DetailItem>
+            )}
             <DetailItem label="Flujo">
               {flowLabel(order.flowType)}
               {route && <span className="caption mt-0.5 block text-body-text">{route}</span>}
             </DetailItem>
-            <DetailItem label="Estado actual">{statusLabel(order.flowStep)}</DetailItem>
+            <DetailItem label="Estado actual">{flowStepLabel(orderStep(order.status, order.flowStep))}</DetailItem>
             <DetailItem label="Tamaño">{sizeLabel(order.sizeCategory)}</DetailItem>
             <DetailItem label="Fecha de creación">{formatDateTime(order.createdAt)}</DetailItem>
           </DetailList>
