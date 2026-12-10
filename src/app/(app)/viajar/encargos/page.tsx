@@ -5,7 +5,7 @@ import { RequireRole } from "@/components/layout/require-role";
 import { TravelerTabs } from "@/components/layout/traveler-tabs";
 import { AssignmentBoard } from "@/features/assignments/components/assignment-board";
 
-export const metadata: Metadata = { title: "Encargos en curso" };
+export const metadata: Metadata = { title: "Mis encargos" };
 
 export default function MyAssignmentsPage() {
   return (
@@ -13,7 +13,7 @@ export default function MyAssignmentsPage() {
       <PageContainer size="medium">
         <TravelerTabs />
         <PageHeader
-          title="Encargos en curso"
+          title="Mis encargos"
           description="Los encargos disponibles se consultan desde cada viaje publicado."
         />
         <AssignmentBoard />

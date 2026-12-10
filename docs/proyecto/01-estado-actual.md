@@ -88,13 +88,13 @@ Medidas y reglas en [`06-design-system.md`](06-design-system.md) §6–§7.
 | `/comprar/nuevo` | ⚠️ | Formulario en 3 pasos con resolución de producto por URL, cotización en vivo y catálogo recomendado. **Envía siempre tamaño `MEDIUM`**: no hay selector y no toma el tamaño del producto recomendado |
 | `/comprar/[orderId]` | ✅ | Detalle con stepper, timeline, viajero (sin contacto ni dirección), pago y acciones |
 | `/comprar/[orderId]/pago-sandbox` | ✅ | Checkout simulado sobre `sandbox-confirm` autenticado (R-01) |
-| `/viajar` | ✅ | Lista de viajes con paginación infinita real |
-| `/viajar/nuevo` | ✅ | Publicar viaje (corredor + ciudad + fecha) |
-| `/viajar/[tripId]/encargos` | ✅ | Descubrimiento y reclamo de encargos del viaje |
-| `/viajar/encargos` | ⚠️ | Encargos en curso del viajero. **Solo la primera página**: la API pagina (`meta.nextCursor`), la UI no (→ R-06) |
+| `/viajar` | ✅ | Lista de viajes con paginación infinita real y aviso de verificación de identidad antes del primer reclamo |
+| `/viajar/nuevo` | ✅ | Publicar viaje (corredor + ciudad + fecha). La fecha replica la regla de `Trip.create` (→ R-51) |
+| `/viajar/[tripId]/encargos` | ✅ | Descubrimiento y reclamo de encargos del viaje, con orden (recientes, mayor pago, fecha límite) y aviso de verificación. La API devuelve como máximo 50 |
+| `/viajar/encargos` | ✅ | «Mis encargos»: resumen de pagos (en curso / completados), pestañas En curso, Completados y Cancelados, y «Cargar más» (`meta.nextCursor`) |
 | `/verificacion` | ✅ | KYC del viajero: estado del expediente, envío, reenvío tras `RETRY_REQUESTED` y nueva verificación tras `REJECTED` |
 | `/cuenta` | ⚠️ | Perfil editable y cierre de sesión (accesible en móvil). No muestra el estado del expediente KYC |
-| `/notificaciones` | ⚠️ | Bandeja con los cuatro estados. **Solo las 50 más recientes**: la API pagina, la UI no |
+| `/notificaciones` | ✅ | Bandeja con los cuatro estados y «Cargar más». La campana cuenta las no leídas de lo cargado (no hay endpoint de conteo) |
 
 ### Consola de operación (`(admin)`) — requiere un rol de equipo
 

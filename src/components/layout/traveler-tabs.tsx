@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 const TABS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/viajar", label: "Mis viajes", icon: Plane },
-  { href: "/viajar/encargos", label: "Encargos en curso", icon: PackageCheck },
+  { href: "/viajar/encargos", label: "Mis encargos", icon: PackageCheck },
   { href: "/verificacion", label: "Verificación", icon: ShieldCheck },
 ];
 
