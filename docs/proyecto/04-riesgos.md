@@ -106,6 +106,10 @@ el navegador del usuario.
 
 ### FE-E9 · Polling constante
 
-Cinco consultas a 30 s por usuario activo, sin pausar cuando la pestaña está en
-segundo plano. Con volumen es carga permanente sobre la API y batería del
-dispositivo.
+> **Mitigado 2026-12-10.** Verificado: TanStack Query 5 no ejecuta
+> `refetchInterval` con la pestaña oculta (`refetchIntervalInBackground` es
+> `false` por defecto y ningún hook lo activa). Queda la carga con la pestaña
+> visible; si crece, la alternativa es eventos del servidor.
+
+Cinco consultas a 30 s por usuario activo. Con volumen es carga permanente sobre
+la API y batería del dispositivo.

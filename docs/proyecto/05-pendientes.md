@@ -61,8 +61,9 @@ Convención: `[ ]` abierto · `[~]` en curso · `[x]` cerrado con fecha.
       `DISPUTE_ALREADY_OPEN`, `ALREADY_RATED`, además de
       `TRAVELER_LIMIT_EXCEEDED`, `KYC_ARTIFACT_NOT_FOUND` y
       `KYC_CASE_ALREADY_RESOLVED`.
-- [ ] Mostrar el `requestId` en las pantallas de error irrecuperable: la API ya
-      lo entrega y es lo que hace útil un reporte de soporte.
+- [~] Mostrar el `requestId` en las pantallas de error irrecuperable: la API ya
+      lo entrega y es lo que hace útil un reporte de soporte. *2026-12-10:*
+      `ErrorState` acepta `error` y muestra «Referencia: …» si es un `ApiError`.
 - [ ] Paginación en la UI de los listados que la API ya pagina con
       `meta.nextCursor` (→ R-06/R-45, backend resuelto 2026-12-10):
       encargos del viajero, notificaciones, y todos los de administración.
@@ -117,11 +118,13 @@ Convención: `[ ]` abierto · `[~]` en curso · `[x]` cerrado con fecha.
 
 - [ ] Auditoría de contraste de los tokens del design system (→ FE-E5).
 - [ ] Navegación por teclado en diálogos, menús y selects.
-- [ ] `aria-live` en los toasts.
+- [x] *2026-12-10* `aria-live` en los toasts: verificado, sonner monta su región con
+      `aria-live="polite"`.
 - [ ] Revisar `alt` en imágenes de productos.
 - [ ] Proxy o `next/image` con dominios permitidos para las imágenes externas
       (→ FE-E8).
-- [ ] Pausar el polling cuando la pestaña está en segundo plano (→ FE-E9).
+- [x] *2026-12-10* Pausar el polling cuando la pestaña está en segundo plano (→ FE-E9):
+      verificado, es el comportamiento por defecto de TanStack Query 5.
 - [ ] Presupuesto de bundle y revisión de lo que se carga en la primera pantalla.
 
 ## 8 · Observabilidad
