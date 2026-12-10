@@ -45,8 +45,9 @@ por construcción.
 `recommended-products.tsx` se muestra en `/comprar` como «Productos recomendados»
 (carrusel con scroll-snap en móvil, rejilla de tres columnas desde `sm`; icono
 por tamaño, sin imagen). «Crear pedido» abre `/comprar/nuevo` con la URL, el
-nombre y el precio precargados. El parámetro `size` se envía pero el formulario
-lo ignora: todo pedido se crea como `MEDIUM` (ver ficha de `orders`).
+nombre, el precio y el tamaño precargados. Desde la fase 2 (2026-12-10) el
+formulario preselecciona el `size` recibido, así que el total del resumen coincide
+con el de la vitrina (ver ficha de `orders`).
 
 Conecta con `product-resolver.ts` de `orders`: el producto recomendado ya trae los
 datos, así que se salta la heurística de resolución por URL.

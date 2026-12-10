@@ -4,7 +4,7 @@ import { Check, Package, Plane, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeNextPath } from "@/lib/safe-redirect";
-import { useState, Suspense } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { toast } from "sonner";
 import { IconTile } from "@/components/feedback/icon-tile";
 import { FormActions } from "@/components/layout/form-section";
@@ -15,9 +15,14 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/auth-provider";
 import { ProfileForm } from "@/features/auth/components/profile-form";
 import { profilesApi } from "@/features/profiles/api";
+import {
+  initialProfileSelection,
+  onboardingRedirect,
+  PROFILE_ORDER,
+  type ProfileKind,
+  profilesToActivate,
+} from "@/features/profiles/onboarding";
 import { cn } from "@/lib/utils";
-
-type ProfileKind = "BUYER" | "TRAVELER";
 
 const PROFILES: Record<
   ProfileKind,
@@ -27,9 +32,7 @@ const PROFILES: Record<
     icon: LucideIcon;
     image: string;
     imageClass: string;
-    activateLabel: string;
-    openLabel: string;
-    href: string;
+    activatedToast: string;
   }
 > = {
   BUYER: {
@@ -38,19 +41,15 @@ const PROFILES: Record<
     icon: Package,
     image: "/buyer.png",
     imageClass: "object-[70%_center]",
-    activateLabel: "Activar perfil de comprador",
-    openLabel: "Ir a mis pedidos",
-    href: "/comprar",
+    activatedToast: "Perfil de comprador activado",
   },
   TRAVELER: {
     title: "Viajero",
-    description: "Publica viajes, reclama pedidos en tu ruta y recibe un pago por cada entrega.",
+    description: "Publica viajes, reclama encargos en tu ruta y recibe un pago por cada entrega.",
     icon: Plane,
     image: "/bringo-traveler.png",
     imageClass: "object-[30%_center]",
-    activateLabel: "Activar perfil de viajero",
-    openLabel: "Ir a mis viajes",
-    href: "/viajar",
+    activatedToast: "Perfil de viajero activado",
   },
 };
 
@@ -86,34 +85,36 @@ function OnboardingSteps({ current }: { current: 0 | 1 }) {
 
 function ProfileOption({
   kind,
-  selected,
+  checked,
   active,
   disabled,
-  onSelect,
+  onToggle,
 }: {
   kind: ProfileKind;
-  selected: boolean;
+  checked: boolean;
+  /** Perfil ya activo: marcado y sin poder desmarcarse. */
   active: boolean;
   disabled: boolean;
-  onSelect: () => void;
+  onToggle: () => void;
 }) {
   const profile = PROFILES[kind];
+  const highlighted = checked || active;
   return (
     <label
       className={cn(
-        "group relative flex cursor-pointer flex-col overflow-hidden rounded-[24px] border bg-card transition-colors",
-        selected ? "border-primary ring-1 ring-primary" : "border-hairline hover:border-muted-soft",
+        "group relative flex flex-col overflow-hidden rounded-[24px] border bg-card transition-colors",
+        highlighted ? "border-primary ring-1 ring-primary" : "border-hairline hover:border-muted-soft",
         "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-primary",
-        disabled && "cursor-not-allowed opacity-60",
+        active ? "cursor-default" : disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
       )}
     >
       <input
-        type="radio"
-        name="perfil"
+        type="checkbox"
+        name="perfiles"
         value={kind}
-        checked={selected}
-        disabled={disabled}
-        onChange={onSelect}
+        checked={highlighted}
+        disabled={active || disabled}
+        onChange={onToggle}
         className="sr-only"
       />
       <div className="relative aspect-[16/9] w-full bg-surface-soft">
@@ -129,13 +130,13 @@ function ProfileOption({
       <div
         className={cn(
           "flex flex-1 items-start gap-4 p-5 transition-colors sm:p-6",
-          selected ? "bg-primary-soft" : "bg-card",
+          highlighted ? "bg-primary-soft" : "bg-card",
         )}
       >
         <IconTile
           icon={profile.icon}
-          tone={selected ? "primary" : "neutral"}
-          className={selected ? "bg-background" : undefined}
+          tone={highlighted ? "primary" : "neutral"}
+          className={highlighted ? "bg-background" : undefined}
         />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -144,14 +145,15 @@ function ProfileOption({
           </div>
           <p className="body-sm text-body-text">{profile.description}</p>
         </div>
+        {/* casilla cuadrada: selección múltiple */}
         <span
           aria-hidden
           className={cn(
-            "mt-1 flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-            selected ? "border-primary bg-primary text-primary-foreground" : "border-hairline bg-background",
+            "mt-1 flex size-6 shrink-0 items-center justify-center rounded-[6px] border-2 transition-colors",
+            highlighted ? "border-primary bg-primary text-primary-foreground" : "border-hairline bg-background",
           )}
         >
-          {selected && <Check className="size-3.5" strokeWidth={3} />}
+          {highlighted && <Check className="size-3.5" strokeWidth={3} />}
         </span>
       </div>
     </label>
@@ -160,7 +162,7 @@ function ProfileOption({
 
 /**
  * Onboarding: activa uno o ambos perfiles. Un mismo usuario puede ser
- * Buyer y Traveler a la vez (decisión de dominio del backend).
+ * comprador y viajero a la vez (decisión de dominio del backend).
  */
 export default function OnboardingPage() {
   // useSearchParams exige un límite de Suspense para el prerender de Next.
@@ -172,14 +174,28 @@ export default function OnboardingPage() {
 }
 
 function OnboardingContent() {
-  const { user, hasRole, refreshUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = safeNextPath(searchParams.get("next"), "/comprar");
-  const [busy, setBusy] = useState<ProfileKind | null>(null);
-  const [selected, setSelected] = useState<ProfileKind | null>(null);
+  // `next` saneado; vacío si no viene o no es una ruta interna.
+  const next = safeNextPath(searchParams.get("next"), "") || null;
+  const roles = user?.roles ?? [];
+  const [selected, setSelected] = useState<ProfileKind[]>(() => initialProfileSelection(next, roles));
+  const [busy, setBusy] = useState(false);
 
-  if (user && !user.hasCompleteProfile) {
+  const isActive = (kind: ProfileKind) => roles.includes(kind);
+  const allActive = PROFILE_ORDER.every(isActive);
+  const profileComplete = !!user?.hasCompleteProfile;
+
+  // Con los dos perfiles activos no hay nada que elegir. Si se acaban de
+  // activar aquí (`busy`), la redirección la hace «Continuar».
+  useEffect(() => {
+    if (user && profileComplete && allActive && !busy) {
+      router.replace(onboardingRedirect({ next, roles: user.roles, selected: [] }));
+    }
+  }, [user, profileComplete, allActive, busy, next, router]);
+
+  if (user && !profileComplete) {
     return (
       <PageContainer size="narrow">
         <OnboardingSteps current={0} />
@@ -192,66 +208,85 @@ function OnboardingContent() {
     );
   }
 
-  async function activate(kind: ProfileKind) {
-    setBusy(kind);
-    try {
-      if (kind === "BUYER") {
-        await profilesApi.activateBuyer();
-      } else {
-        await profilesApi.activateTraveler();
-      }
-      await refreshUser();
-      toast.success(kind === "BUYER" ? "Perfil de comprador activo" : "Perfil de viajero activo");
-      router.push(kind === "BUYER" ? "/comprar" : "/viajar");
-    } catch {
-      toast.error("No se pudo activar el perfil. Inténtalo de nuevo.");
-    } finally {
-      setBusy(null);
-    }
+  // Redirección en curso (efecto de arriba).
+  if (allActive && !busy) return null;
+
+  const pending = profilesToActivate(selected, roles);
+  const hasSelection = pending.length > 0 || PROFILE_ORDER.some(isActive);
+
+  function toggle(kind: ProfileKind) {
+    setSelected((current) =>
+      current.includes(kind) ? current.filter((k) => k !== kind) : [...current, kind],
+    );
   }
 
-  const selectedProfile = selected ? PROFILES[selected] : null;
-  const selectedIsActive = selected ? hasRole(selected) : false;
+  async function handleContinue() {
+    setBusy(true);
+    const activated: ProfileKind[] = [];
+    let failed: ProfileKind | null = null;
+    // En orden: si una activación falla, se conservan las anteriores.
+    for (const kind of pending) {
+      try {
+        if (kind === "BUYER") {
+          await profilesApi.activateBuyer();
+        } else {
+          await profilesApi.activateTraveler();
+        }
+        activated.push(kind);
+      } catch {
+        failed = kind;
+        break;
+      }
+    }
+
+    const fresh = activated.length > 0 ? await refreshUser() : user;
+
+    if (failed) {
+      setBusy(false);
+      toast.error(
+        failed === "BUYER"
+          ? "No se pudo activar el perfil de comprador. Inténtalo de nuevo."
+          : "No se pudo activar el perfil de viajero. Inténtalo de nuevo.",
+      );
+      return;
+    }
+
+    if (activated.length === 2) {
+      toast.success("Perfiles de comprador y viajero activados");
+    } else if (activated.length === 1) {
+      toast.success(PROFILES[activated[0]!].activatedToast);
+    }
+
+    const finalRoles = fresh?.roles ?? [...roles, ...activated];
+    router.replace(onboardingRedirect({ next, roles: finalRoles, selected }));
+  }
 
   return (
     <PageContainer size="medium">
       <OnboardingSteps current={1} />
       <PageHeader
-        title="Seleccionar perfil"
-        description="Puedes activar los dos perfiles con la misma cuenta."
+        title="Seleccionar perfiles"
+        description="Una cuenta puede tener los perfiles de comprador y de viajero."
       />
 
       <fieldset className="grid gap-5 md:grid-cols-2">
-        <legend className="sr-only">Perfil</legend>
-        {(Object.keys(PROFILES) as ProfileKind[]).map((kind) => (
+        <legend className="sr-only">Perfiles</legend>
+        {PROFILE_ORDER.map((kind) => (
           <ProfileOption
             key={kind}
             kind={kind}
-            selected={selected === kind}
-            active={hasRole(kind)}
-            disabled={busy !== null}
-            onSelect={() => setSelected(kind)}
+            checked={selected.includes(kind)}
+            active={isActive(kind)}
+            disabled={busy}
+            onToggle={() => toggle(kind)}
           />
         ))}
       </fieldset>
 
       <FormActions>
-        <Button variant="ghost" onClick={() => router.push(nextPath)}>
-          Omitir
+        <Button size="lg" disabled={!hasSelection || busy} onClick={handleContinue}>
+          {busy ? "Activando…" : "Continuar"}
         </Button>
-        {selected && selectedProfile && selectedIsActive ? (
-          <Button size="lg" onClick={() => router.push(selectedProfile.href)}>
-            {selectedProfile.openLabel}
-          </Button>
-        ) : (
-          <Button
-            size="lg"
-            disabled={!selected || busy !== null}
-            onClick={() => selected && activate(selected)}
-          >
-            {busy ? "Activando…" : (selectedProfile?.activateLabel ?? "Activar perfil")}
-          </Button>
-        )}
       </FormActions>
     </PageContainer>
   );

@@ -23,7 +23,7 @@ app/
 │   └── registro/
 │
 ├── (app)/                  requiere sesión → RequireAuth + AppShell
-│   ├── onboarding/
+│   ├── onboarding/                       datos básicos + selección múltiple de perfiles
 │   ├── comprar/                          espacio BUYER → RequireRole
 │   │   ├── nuevo/
 │   │   └── [orderId]/
@@ -32,8 +32,8 @@ app/
 │   │   ├── nuevo/
 │   │   ├── encargos/
 │   │   └── [tripId]/encargos/
-│   ├── verificacion/                     KYC del viajero
-│   ├── cuenta/
+│   ├── verificacion/                     KYC del viajero → RequireRole TRAVELER
+│   ├── cuenta/                           perfil, perfiles y verificación de identidad
 │   └── notificaciones/
 │
 └── (admin)/admin/          requiere un rol de equipo → RequireAuth + filtro por sección
@@ -74,7 +74,7 @@ render. Es el patrón correcto en App Router.
 | Guard | Comportamiento | Dónde |
 |-------|----------------|-------|
 | `RequireAuth` | Skeleton mientras `status === "loading"`; redirige a `/login?next=<ruta>` si es anónimo | `(app)/layout.tsx`, `(admin)/admin/layout.tsx` |
-| `RequireRole` | Si falta `BUYER`/`TRAVELER`, muestra una pantalla que **ofrece activar el perfil** en el momento | Espacios de comprar y viajar |
+| `RequireRole` | Si falta `BUYER`/`TRAVELER`, muestra una pantalla que **ofrece activar el perfil** en el momento | Espacios de comprar y viajar; `/verificacion` (TRAVELER, desde la fase 2: antes un comprador veía el formulario de KYC y el envío fallaba con `TRAVELER_PROFILE_REQUIRED`) |
 | Rol de equipo (`ADMIN`, `OPS_AGENT`, `SOPORTE_DISPUTAS`, `RIESGO_LEGAL`) | Sin rol de equipo: "Acceso restringido" con enlace de vuelta. Con rol pero sin el de la sección: "Acceso restringido" con las secciones disponibles. `ADMIN` accede a todo | `(admin)/admin/layout.tsx` (`NAV` + `HIDDEN_SECTIONS`) |
 
 `RequireAuth` preserva el destino en `?next=`, lo cual es correcto — pero conviene
@@ -84,6 +84,24 @@ entrar.
 `RequireRole` convierte un bloqueo en un botón, aprovechando que la activación de
 perfil es idempotente en el backend. Es una de las mejores decisiones de UX de la
 app.
+
+## `/onboarding` (fase 2, 2026-12-10)
+
+Paso 1: `ProfileForm` si falta nombre o teléfono. Paso 2: **selección múltiple**
+(tarjetas con casilla y sus imágenes). Reglas puras en
+`features/profiles/onboarding.ts`, con pruebas:
+
+- Los perfiles activos salen marcados, deshabilitados y con la insignia «Activo».
+- Preselección por `?next=` (saneado con `safeNextPath`): `/viajar*` o
+  `/verificacion*` → viajero; `/comprar*` → comprador.
+- Un único botón «Continuar», deshabilitado si no hay ningún perfil marcado.
+  Activa en orden (comprador, viajero) los seleccionados que no estén activos,
+  hace `refreshUser` y redirige con `router.replace` a `next` si el usuario ya
+  tiene el perfil que esa ruta exige; si no, al inicio del primer perfil
+  seleccionado (`/comprar` o `/viajar`). Si una activación falla, se conservan
+  las anteriores y se avisa cuál falló.
+- Con los dos perfiles activos redirige directamente.
+- Se retiró «Omitir»: con un perfil activo, «Continuar» ya lleva al destino.
 
 > **Recordatorio de seguridad:** estos guards son de **navegación**. La
 > autorización real la aplica el backend en cada petición (rol por guard,

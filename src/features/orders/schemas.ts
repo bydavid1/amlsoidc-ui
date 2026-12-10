@@ -1,14 +1,36 @@
 import { z } from "zod";
+import { hasAtMostTwoDecimals } from "./order-prefill";
 
 /** Contrato de OrderResponseDto del backend. */
 export const sizeCategorySchema = z.enum(["SMALL", "MEDIUM", "LARGE"]);
 export type SizeCategory = z.infer<typeof sizeCategorySchema>;
 
-export const SIZE_UI: Record<SizeCategory, { label: string; examples: string }> = {
-  SMALL: { label: "Pequeño", examples: "AirPods, perfume, medicinas" },
-  MEDIUM: { label: "Mediano", examples: "Teléfono, tablet, Nintendo Switch" },
-  LARGE: { label: "Grande", examples: "PlayStation, laptop, dron" },
+/**
+ * Tamaño del paquete: alimenta el pricing y el juicio del viajero («si cabe»).
+ * `luggage` es la referencia de equipaje; `examples`, productos habituales.
+ * También lo usa la curaduría de `/admin`.
+ */
+export const SIZE_UI: Record<SizeCategory, { label: string; luggage: string; examples: string }> = {
+  SMALL: {
+    label: "Pequeño",
+    luggage: "Bolso de mano",
+    examples: "Audífonos, perfume, reloj, cosméticos",
+  },
+  MEDIUM: {
+    label: "Mediano",
+    luggage: "Maleta de mano",
+    examples: "Teléfono, tablet, laptop, zapatos",
+  },
+  LARGE: {
+    label: "Grande",
+    luggage: "Maleta facturada",
+    examples: "Consola de videojuegos, freidora de aire, cafetera",
+  },
 };
+
+/** Respuesta de `GET /pricing/quote`: solo el total, sin desglose. */
+export const pricingQuoteSchema = z.object({ estimatedTotal: z.coerce.number() });
+export type PricingQuote = z.infer<typeof pricingQuoteSchema>;
 
 export const orderSchema = z.object({
   id: z.string(),
@@ -80,7 +102,9 @@ export const createOrderFormSchema = z.object({
   estimatedPriceAmount: z
     .number("Ingresa el precio estimado")
     .min(0, "El precio no puede ser negativo")
-    .max(1_000_000, "Precio fuera de rango"),
+    .max(1_000_000, "Precio fuera de rango")
+    .refine(hasAtMostTwoDecimals, "Máximo 2 decimales"),
+  sizeCategory: z.enum(["SMALL", "MEDIUM", "LARGE"], "Selecciona el tamaño del paquete"),
   neededBy: z
     .string()
     .optional()

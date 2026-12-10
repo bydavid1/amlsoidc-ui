@@ -17,7 +17,8 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { apiPatch } from "@/lib/api/client";
+import { profilesApi } from "@/features/profiles/api";
+import { mapProfileValidationErrors } from "@/features/profiles/validation";
 import { ApiError } from "@/lib/api/types";
 import { useAuth } from "../auth-provider";
 
@@ -30,9 +31,10 @@ const profileFormSchema = z.object({
 type ProfileFormValues = z.infer<typeof profileFormSchema>;
 
 /**
- * Perfil mínimo del modelo hub: Bringo necesita nombre y teléfono para
- * coordinar contigo. Requerido antes de crear pedidos o publicar viajes.
- * Se usa en `/cuenta` y en el primer paso de `/onboarding`.
+ * Perfil mínimo del modelo hub: Operaciones necesita nombre y teléfono para
+ * coordinar la entrega. Requerido antes de crear pedidos o publicar viajes.
+ * Se usa en `/cuenta` y en el primer paso de `/onboarding`. Mismas reglas que
+ * `UpdateProfileDto`; un `VALIDATION_ERROR` se mapea a los campos.
  */
 export function ProfileForm({ submitLabel = "Guardar cambios" }: { submitLabel?: string }) {
   const { user, refreshUser } = useAuth();
@@ -47,15 +49,19 @@ export function ProfileForm({ submitLabel = "Guardar cambios" }: { submitLabel?:
 
   async function onSubmit(values: ProfileFormValues) {
     try {
-      await apiPatch("/users/me", values);
+      await profilesApi.updateMe({ firstName: values.firstName.trim(), phone: values.phone.trim() });
       await refreshUser();
       toast.success("Perfil actualizado");
     } catch (error) {
       if (error instanceof ApiError && error.code === "VALIDATION_ERROR") {
-        for (const d of error.validationDetails) {
-          form.setError(d.field as keyof ProfileFormValues, {
-            message: d.errors.join(". "),
-          });
+        const mapped = mapProfileValidationErrors(error.validationDetails);
+        for (const { field, message } of mapped) {
+          form.setError(field, { message });
+        }
+        if (mapped.length === 0) {
+          toast.error("Datos del perfil no válidos. Revisa el nombre y el teléfono.");
+        } else {
+          form.setFocus(mapped[0]!.field);
         }
         return;
       }
@@ -97,7 +103,7 @@ export function ProfileForm({ submitLabel = "Guardar cambios" }: { submitLabel?:
                   />
                 </FormControl>
                 <FormDescription>
-                  Solo para coordinación con Bringo. No se comparte con otros usuarios.
+                  Solo para coordinación con la Plataforma. No se comparte con otros usuarios.
                 </FormDescription>
                 <FormMessage />
               </FormItem>

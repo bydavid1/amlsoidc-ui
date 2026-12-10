@@ -17,7 +17,7 @@ Ficheros: `src/features/auth/**`, `src/app/(auth)/**`.
 | `components/login-form.tsx` | Formulario de login |
 | `components/register-form.tsx` | Formulario de registro: correo, contraseña y documento de identidad (país de emisión, tipo, número) |
 | `schemas.test.ts` | Pruebas unitarias de `registerFormSchema` y `toRegisterInput` |
-| `components/profile-form.tsx` | Nombre + teléfono en un `FormSection` de dos columnas; prop `submitLabel` (en `/onboarding`: «Guardar y continuar») |
+| `components/profile-form.tsx` | Nombre + teléfono en un `FormSection` de dos columnas; prop `submitLabel` (en `/onboarding`: «Guardar y continuar»). Guarda con `profilesApi.updateMe` (respuesta parseada con `authUserSchema`) y mapea `VALIDATION_ERROR` a los campos con `mapProfileValidationErrors` (`features/profiles/validation.ts`) |
 
 ## Endpoints que consume
 
@@ -27,12 +27,20 @@ Ficheros: `src/features/auth/**`, `src/app/(auth)/**`.
 | POST | `/auth/login` |
 | GET | `/auth/me` |
 | POST | `/auth/logout` |
-| PATCH | `/users/me` (desde `profile-form`) |
+| PATCH | `/users/me` (desde `profile-form`, vía `profilesApi.updateMe`) |
 
 `/cuenta` (2026-12-10): `PageHeader`, aviso de perfil incompleto, `ProfileForm` y
 «Información de la cuenta» en `DetailList` (correo, perfiles con enlace a
 `/onboarding` si falta alguno, estado). Incluye **Cerrar sesión**, que en móvil no
 existía en ninguna otra parte (el menú de usuario del `AppShell` solo se ve desde `md`).
+
+Desde la fase 2 (2026-12-10), con el rol `TRAVELER` la ficha añade la fila
+**«Verificación de identidad»**: estado del expediente con `useMyKycCase`
+(`GET /kyc/traveler/cases/me`, solo se monta con ese rol porque el endpoint lo
+exige) y el enlace «Verificar identidad» mientras no esté aprobada. Etiquetas
+propias en `features/profiles/kyc-status.ts` («Sin verificar», «Pendiente de
+revisión», «En revisión», «Aprobada», «Rechazada», «Corrección solicitada»); no
+reutiliza las de `/admin`. Carga con skeleton y error con «Reintentar».
 
 El refresh (`POST /auth/refresh`) lo gestiona el cliente HTTP, no esta feature.
 El selector de país del registro consume `GET /countries` a través de
@@ -83,6 +91,16 @@ administración.
 | `VALIDATION_ERROR` | Mapea `details` de `email`, `password` e `identityDocument` (y sus subcampos `identityDocument.countryIso2/type/number`) a su campo; si ninguno coincide, toast |
 | `RATE_LIMITED` | Aviso |
 | Cualquier otro | Toast genérico |
+
+### Perfil (`profile-form.tsx`)
+
+| `code` | Tratamiento |
+|--------|-------------|
+| `VALIDATION_ERROR` | `details[{field, errors}]` de `firstName` y `phone` → mensaje en español en su campo (la API responde en inglés) y foco en el primero; si ninguno coincide, toast «Datos del perfil no válidos…» |
+| Cualquier otro | Toast genérico |
+
+El nombre y el teléfono se envían recortados (`trim`). Probado en
+`features/profiles/onboarding.test.ts` y en el navegador contra la API.
 
 ---
 
@@ -136,6 +154,6 @@ Decisión aplicada: **opción A**, el documento se pide en `/registro`.
 - [x] *2026-12-10* Serialización del refresh entre pestañas (→ R-07)
 - [ ] Confirmar (o implementar) el uso de `?next=` tras el login
 - [ ] Recuperación de contraseña y verificación de correo *(requiere API)*
-- [ ] Mostrar el estado del expediente KYC en `/cuenta` (la pantalla
-      `/verificacion` ya existe)
+- [x] *2026-12-10* Mostrar el estado del expediente KYC en `/cuenta` (fase 2)
+- [x] *2026-12-10* Mapear el `VALIDATION_ERROR` de `ProfileForm` a sus campos (fase 2)
 - [ ] e2e de registro y login (→ R-38)

@@ -15,7 +15,7 @@ Ficheros: `src/features/payments/**`,
 | Fichero | Qué es |
 |---------|--------|
 | `api.ts` | `paymentsApi.get` / `.checkout` / `.confirmSandbox`, `usePayment`, `useStartCheckout`, `useConfirmSandboxPayment`, `paymentSchema` |
-| `components/payment-card.tsx` | Bloque de pago dentro del resumen del detalle del encargo: «Pago pendiente» + «Pagar pedido», o «Pedido pagado». Con `FAILED` indica que el último intento fue rechazado |
+| `components/payment-card.tsx` | `PaymentCard({ payment })`: estado del cobro dentro del resumen del detalle, en cualquier estado del pedido. «Pedido pagado» (importe y fecha de pago), «Reembolso en proceso» (`REFUND_DUE`) o «Reembolsado» (`REFUNDED`). Sin cobro (`null`, `PENDING`, `FAILED`) no muestra nada. `PayOrderButton({ orderId })`: «Pagar pedido», lo usa «Siguiente paso» del detalle |
 | `app/(app)/comprar/[orderId]/pago-sandbox/page.tsx` | Checkout simulado: importe destacado, «Aprobar pago» como acción principal y «Rechazar pago» secundaria, sobre `useConfirmSandboxPayment` |
 
 Esta feature declara sus hooks dentro de `api.ts` en lugar de un `hooks.ts`
@@ -33,8 +33,9 @@ aparte. Es el patrón de las features pequeñas del proyecto; consistente con
 ## Flujo
 
 ```
-1. El detalle del encargo muestra la tarjeta de pago (usePayment, polling 30s)
-2. "Pagar servicio" → POST /payment/checkout
+1. El detalle del encargo lee el pago (usePayment) y «Siguiente paso» muestra
+   «Pagar pedido» si el pedido es pagable y no está cobrado
+2. "Pagar pedido" → POST /payment/checkout
 3. window.location.assign(checkoutUrl)
 4. [SANDBOX] la página de checkout llama a POST /payment/sandbox-confirm
    con { approved: true | false } por lib/api/client
@@ -43,7 +44,13 @@ aparte. Es el patrón de las features pequeñas del proyecto; consistente con
 ```
 
 `useStartCheckout` maneja `ALREADY_PAID` con un `toast.info` e invalida: correcto,
-porque es un estado, no un error.
+porque es un estado, no un error. Desde la fase 2 también maneja
+`409 ORDER_NOT_PAYABLE` (el pedido cambió de estado): avisa e invalida pago y
+detalle.
+
+`usePayment(orderId, { enabled, poll })`: el detalle lo consulta en todos los
+estados; refresca cada 30 s mientras el pedido está activo y, con `REFUND_DUE`,
+hasta que Operaciones registre el reembolso.
 
 `useConfirmSandboxPayment` mapea `PAYMENT_NOT_STARTED` (el checkout no se inició),
 `NOT_FOUND` y cualquier `409` (avisa e invalida).
@@ -90,20 +97,29 @@ responsabilidad del backend; ver R-01 en
   en producción: no hay `NEXT_PUBLIC_ENV` ni comprobación equivalente.
 - **Sin reconciliación:** un checkout abandonado deja el pago en `PENDING` para
   siempre. La UI no distingue "aún no pagaste" de "empezaste y no terminaste".
-- El polling de `usePayment` corre cada 30 s en el detalle del encargo, sumándose
-  al del propio pedido: dos consultas cada 30 s por pantalla abierta.
-- `FAILED` muestra desde el 2026-12-10 «El último intento de pago fue rechazado.
-  Vuelve a intentarlo.» junto a «Pagar pedido» (solo texto; la acción no cambia).
-- `REFUND_DUE` se muestra como «Pedido pagado» y `REFUNDED` no tiene mensaje: el
-  comprador de un pedido cancelado no ve el estado de su reembolso.
-- Sin pruebas.
+- El polling de `usePayment` corre cada 30 s en el detalle de un pedido activo,
+  sumándose al del propio pedido: dos consultas cada 30 s por pantalla abierta.
+  Un pedido cerrado deja de consultarse (salvo `REFUND_DUE`).
+- `FAILED`: «Siguiente paso» dice «El último intento de pago fue rechazado.» junto
+  a «Pagar pedido».
+- `REFUND_DUE` → «Reembolso en proceso · La Plataforma ejecuta el reembolso y
+  actualiza este estado»; `REFUNDED` → «Reembolsado · Reembolso ejecutado por la
+  Plataforma». Sin plazos: el reembolso es manual (ADR-21). La API no expone la
+  fecha del reembolso.
+- Un pedido que vuelve a pendiente tras pagarse (viaje cancelado) y luego expira
+  pasa a `REFUND_DUE` desde el 2026-12-10 (R-53, corregido en el backend): la UI
+  muestra «Reembolso del pago en proceso». Un pedido que venció antes de la
+  corrección conserva `PAID`; para ese caso «Siguiente paso» indica «Contacta a
+  soporte para gestionar el reembolso del pago».
+- Sin pruebas de componente; los textos de pago de «Siguiente paso» están en
+  `features/orders/next-step.test.ts`.
 
 ## Pendientes
 
 - [x] *2026-12-10* Cerrar R-01 desde este lado
 - [ ] Indicador de entorno que impida servir la superficie de sandbox en producción
 - [x] *2026-12-10* Mensaje para `FAILED`
-- [ ] Mensajes para `REFUND_DUE` y `REFUNDED`
+- [x] *2026-12-10* Mensajes para `REFUND_DUE` y `REFUNDED` (fase 2)
 - [ ] Distinguir "no iniciado" de "iniciado y abandonado"
 - [ ] Unificar el polling del pago con el del pedido
 - [ ] Integrar la pasarela real cuando exista *(requiere API)*

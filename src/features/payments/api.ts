@@ -34,12 +34,18 @@ export const paymentsApi = {
   },
 };
 
-export function usePayment(orderId: string, enabled = true) {
+/**
+ * Pago del pedido (`null` si no se ha iniciado). `poll` refresca cada 30 s
+ * mientras el pedido siga activo; un reembolso en curso (`REFUND_DUE`) también
+ * se refresca, para reflejar `REFUNDED` cuando Operaciones lo registre.
+ */
+export function usePayment(orderId: string, options?: { enabled?: boolean; poll?: boolean }) {
   return useQuery({
     queryKey: ["payments", orderId],
     queryFn: () => paymentsApi.get(orderId),
-    enabled,
-    refetchInterval: 30_000,
+    enabled: options?.enabled ?? true,
+    refetchInterval: (query) =>
+      options?.poll || query.state.data?.status === "REFUND_DUE" ? 30_000 : false,
   });
 }
 
@@ -51,6 +57,7 @@ export function useConfirmSandboxPayment(orderId: string) {
     onSuccess: (payment) => {
       void queryClient.invalidateQueries({ queryKey: ["payments", orderId] });
       void queryClient.invalidateQueries({ queryKey: ["orders", "detail", orderId] });
+      void queryClient.invalidateQueries({ queryKey: ["orders", "list"] });
       if (payment.status === "PAID") {
         toast.success("Pago aprobado (sandbox).");
       } else {
@@ -89,8 +96,15 @@ export function useStartCheckout(orderId: string) {
     },
     onError: (error) => {
       if (error instanceof ApiError && error.code === "ALREADY_PAID") {
-        toast.info("El servicio ya está pagado.");
+        toast.info("El pedido ya está pagado.");
         void queryClient.invalidateQueries({ queryKey: ["payments", orderId] });
+        return;
+      }
+      // 409: el pedido cambió de estado (p. ej., se canceló o volvió a pendiente). Se avisa y se refresca.
+      if (error instanceof ApiError && error.code === "ORDER_NOT_PAYABLE") {
+        toast.error("El pedido no admite pagos en su estado actual. Se actualizó la información.");
+        void queryClient.invalidateQueries({ queryKey: ["payments", orderId] });
+        void queryClient.invalidateQueries({ queryKey: ["orders", "detail", orderId] });
         return;
       }
       toast.error("No se pudo iniciar el pago. Intenta de nuevo.");

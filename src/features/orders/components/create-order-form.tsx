@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ArrowRight,
   ClipboardCheck,
+  History,
   MapPin,
   PackageCheck,
   Route,
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { DetailItem, DetailList } from "@/components/data/detail-list";
@@ -42,13 +43,34 @@ import { useCities, useCorridors } from "@/features/geography/api";
 import { ApiError } from "@/lib/api/types";
 import { formatDay } from "@/lib/dates";
 import { ordersApi } from "../api";
+import { useSizeQuotes } from "../hooks";
+import { isQuotablePrice, parseOrderPrefill } from "../order-prefill";
 import { CreateOrderFormValues, createOrderFormSchema } from "../schemas";
 import { productResolver } from "../product-resolver";
 import { FormSteps } from "./form-steps";
-import { formatMoney, LONG_DATE_PATTERN, storeHost } from "./order-format";
+import { formatMoney, LONG_DATE_PATTERN, sizeLabel, storeHost } from "./order-format";
+import { SizeIcon } from "./size-icon";
+import { SizeSelector } from "./size-selector";
 
-const DEFAULT_SIZE = "MEDIUM" as const;
 const MAX_DELIVERY_DAYS = 120;
+
+/** Campo del DTO (`details[].field`) → campo del formulario. */
+const VALIDATION_FIELD_MAP: Record<string, keyof CreateOrderFormValues> = {
+  destinationCountryId: "destinationCountryId",
+  destinationCityId: "destinationCityId",
+  productName: "productName",
+  productUrl: "productUrl",
+  estimatedPriceAmount: "estimatedPriceAmount",
+  sizeCategory: "sizeCategory",
+  neededBy: "neededBy",
+};
+
+/** Campos del paso «Entrega»; el resto está en «Producto». */
+const STEP_1_FIELDS: ReadonlySet<keyof CreateOrderFormValues> = new Set([
+  "destinationCountryId",
+  "destinationCityId",
+  "neededBy",
+]);
 const DESTINATION_PREFERENCE_KEY = "bringo.buyer.destination.v1";
 
 type UrlAnalysisState = "idle" | "analyzing" | "resolved" | "unresolved" | "invalid";
@@ -84,30 +106,28 @@ export function CreateOrderForm() {
   const corridors = useCorridors();
 
   const searchParams = useSearchParams();
-  const prefillPriceRaw = searchParams.get("price");
-  const prefillPrice =
-    prefillPriceRaw !== null && Number.isFinite(Number(prefillPriceRaw)) && Number(prefillPriceRaw) > 0
-      ? Number(prefillPriceRaw)
-      : undefined;
-  const prefillName = searchParams.get("name") ?? "";
-  const prefillUrl = searchParams.get("url") ?? "";
+  // name, url, price, size y repeat: ver order-prefill.ts
+  const prefill = parseOrderPrefill(searchParams);
+  const prefillPrice = prefill.price;
+  const sizeLabelId = useId();
 
   const [manualOriginCountryId, setManualOriginCountryId] = useState("");
   const [step, setStep] = useState<FormStep>(0);
   const hasRestoredDestinationRef = useRef(false);
   const productNameInputRef = useRef<HTMLInputElement | null>(null);
   const estimatedPriceInputRef = useRef<HTMLInputElement | null>(null);
+  const sizeInputRef = useRef<HTMLInputElement | null>(null);
 
   const form = useForm<CreateOrderFormValues>({
     resolver: zodResolver(createOrderFormSchema),
     defaultValues: {
       destinationCountryId: "",
       destinationCityId: "",
-      productName: prefillName,
-      productUrl: prefillUrl,
-      ...(typeof prefillPrice === "number" && Number.isFinite(prefillPrice) && prefillPrice > 0
-        ? { estimatedPriceAmount: prefillPrice }
-        : {}),
+      productName: prefill.name,
+      productUrl: prefill.url,
+      ...(typeof prefillPrice === "number" ? { estimatedPriceAmount: prefillPrice } : {}),
+      // sin `size` válido en la URL no se preselecciona: el comprador lo elige
+      ...(prefill.size ? { sizeCategory: prefill.size } : {}),
       neededBy: "",
     },
   });
@@ -309,16 +329,16 @@ export function CreateOrderForm() {
   }, [destinationCountryId, destinationCityId]);
 
   const price = useWatch({ control: form.control, name: "estimatedPriceAmount" });
-  const quote = useQuery({
-    queryKey: ["pricing", "quote", price, DEFAULT_SIZE],
-    queryFn: () => ordersApi.quote(price, DEFAULT_SIZE),
-    enabled: typeof price === "number" && Number.isFinite(price) && price >= 0,
-    staleTime: 5 * 60_000,
-  });
+  const sizeCategory = useWatch({ control: form.control, name: "sizeCategory" });
+  // Una cotización por tamaño, con debounce; el resumen reutiliza la del tamaño elegido.
+  const sizeQuotes = useSizeQuotes(price);
+  const selectedQuote = sizeCategory ? sizeQuotes[sizeCategory] : null;
+  const estimatedTotal = selectedQuote?.total;
 
+  // «Servicio de entrega» = total − precio: el comprador ya conoce ambos (decisión 2026-12-10).
   const serviceAmount =
-    quote.data && typeof price === "number"
-      ? Math.max(0, quote.data.estimatedTotal - price)
+    typeof estimatedTotal === "number" && typeof price === "number"
+      ? Math.max(0, estimatedTotal - price)
       : null;
   const maxDeliveryDate = dateFromToday(MAX_DELIVERY_DAYS);
 
@@ -328,7 +348,7 @@ export function CreateOrderForm() {
   const productHost = storeHost(normalizedProductUrl);
 
   function focusField(
-    fieldName: "productName" | "estimatedPriceAmount",
+    fieldName: "productName" | "estimatedPriceAmount" | "sizeCategory",
     inputRef: React.RefObject<HTMLInputElement | null>,
   ) {
     form.setFocus(fieldName);
@@ -378,6 +398,10 @@ export function CreateOrderForm() {
 
       const valid = await form.trigger(["productUrl", "productName", "estimatedPriceAmount"]);
       if (!valid) return;
+      if (!(await form.trigger("sizeCategory"))) {
+        focusField("sizeCategory", sizeInputRef);
+        return;
+      }
       setStep(1);
       return;
     }
@@ -430,7 +454,7 @@ export function CreateOrderForm() {
         productUrl: values.productUrl,
         estimatedPriceAmount: values.estimatedPriceAmount,
         estimatedPriceCurrency: "USD",
-        sizeCategory: DEFAULT_SIZE,
+        sizeCategory: values.sizeCategory,
         neededBy: values.neededBy ? new Date(values.neededBy).toISOString() : undefined,
       });
       toast.success("Pedido creado. Disponible para los viajeros de la ruta.");
@@ -455,13 +479,23 @@ export function CreateOrderForm() {
               message: "La ciudad no pertenece al país de destino.",
             });
             return;
-          case "VALIDATION_ERROR":
+          case "VALIDATION_ERROR": {
+            // El error se muestra en el paso donde está el campo.
+            let firstStep: FormStep | null = null;
             for (const d of error.validationDetails) {
-              form.setError(d.field as keyof CreateOrderFormValues, {
-                message: d.errors.join(". "),
-              });
+              const field = VALIDATION_FIELD_MAP[d.field];
+              if (!field) continue;
+              form.setError(field, { message: d.errors.join(". ") || "Valor no válido." });
+              const fieldStep: FormStep = STEP_1_FIELDS.has(field) ? 1 : 0;
+              firstStep = firstStep === null ? fieldStep : (Math.min(firstStep, fieldStep) as FormStep);
+            }
+            if (firstStep === null) {
+              toast.error("Datos del pedido no válidos. Revisa los pasos anteriores.");
+            } else {
+              setStep(firstStep);
             }
             return;
+          }
         }
       }
       toast.error("No se pudo crear el pedido. Intenta de nuevo.");
@@ -479,6 +513,13 @@ export function CreateOrderForm() {
             icon={ShoppingCart}
             description="El nombre y el precio se completan desde el enlace cuando es posible."
           >
+            {prefill.repeat && (
+              <Alert variant="info" className="sm:col-span-2">
+                <History aria-hidden />
+                <AlertTitle>Datos copiados del pedido anterior</AlertTitle>
+                <AlertDescription>Verifica el precio actual en la tienda antes de continuar.</AlertDescription>
+              </Alert>
+            )}
             <FormField
               control={form.control}
               name="productUrl"
@@ -602,6 +643,42 @@ export function CreateOrderForm() {
                     </FormControl>
                   </div>
                   <FormDescription>Precio aproximado en la tienda.</FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="sizeCategory"
+              render={({ field, fieldState }) => (
+                <FormItem className="sm:col-span-2">
+                  <span
+                    id={sizeLabelId}
+                    data-error={!!fieldState.error}
+                    className="text-sm font-medium text-ink data-[error=true]:text-destructive"
+                  >
+                    Tamaño del paquete
+                  </span>
+                  <FormControl>
+                    <SizeSelector
+                      name={field.name}
+                      value={field.value}
+                      onChange={(size) => field.onChange(size)}
+                      onBlur={field.onBlur}
+                      quotes={sizeQuotes}
+                      showTotals={isQuotablePrice(price) && price > 0}
+                      labelledBy={sizeLabelId}
+                      invalid={!!fieldState.error}
+                      inputRef={(element) => {
+                        field.ref(element);
+                        sizeInputRef.current = element;
+                      }}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Define el costo del servicio y permite al viajero valorar si el paquete cabe en su equipaje.
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -788,6 +865,16 @@ export function CreateOrderForm() {
                   {productHost ?? normalizedProductUrl}
                 </a>
               </DetailItem>
+              <DetailItem label="Tamaño">
+                {sizeCategory ? (
+                  <span className="inline-flex items-center gap-2">
+                    <SizeIcon size={sizeCategory} className="size-4 text-body-text" />
+                    {sizeLabel(sizeCategory)}
+                  </span>
+                ) : (
+                  "Sin seleccionar"
+                )}
+              </DetailItem>
               {selectedOrigin && destinationCountry && (
                 <DetailItem label="Ruta">
                   <span className="inline-flex flex-wrap items-center gap-x-2">
@@ -807,13 +894,13 @@ export function CreateOrderForm() {
 
             <div className="space-y-3 rounded-[16px] bg-surface-soft p-4 sm:col-span-2 sm:p-5">
               <div className="flex items-baseline justify-between gap-4">
-                <span className="body-sm text-body-text">Producto</span>
+                <span className="body-sm text-body-text">Precio del producto</span>
                 <span className="number-display text-base text-ink">
                   {typeof price === "number" ? formatMoney(price) : "—"}
                 </span>
               </div>
               <div className="flex items-baseline justify-between gap-4">
-                <span className="body-sm text-body-text">Servicio</span>
+                <span className="body-sm text-body-text">Servicio de entrega</span>
                 <span className="number-display text-base text-ink">
                   {typeof serviceAmount === "number" ? formatMoney(serviceAmount) : "—"}
                 </span>
@@ -821,9 +908,9 @@ export function CreateOrderForm() {
               <div className="flex items-baseline justify-between gap-4 border-t border-hairline pt-3">
                 <span className="title-sm text-ink">Total estimado</span>
                 <span className="number-display text-2xl text-ink">
-                  {quote.data ? (
+                  {typeof estimatedTotal === "number" ? (
                     <>
-                      {formatMoney(quote.data.estimatedTotal)}{" "}
+                      {formatMoney(estimatedTotal)}{" "}
                       <span className="text-sm text-body-text">USD</span>
                     </>
                   ) : (

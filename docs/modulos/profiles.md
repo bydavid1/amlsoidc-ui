@@ -3,8 +3,10 @@
 Activación de los perfiles de comprador y viajero. Espejo de los casos de uso de
 activación de `orders` y `trips` en el backend.
 
-Ficheros: `src/features/profiles/api.ts`,
-`src/components/layout/require-role.tsx`, `src/app/(app)/onboarding/`.
+Ficheros: `src/features/profiles/api.ts`, `onboarding.ts`, `validation.ts`,
+`kyc-status.ts` (con pruebas los dos que tienen lógica de onboarding y KYC),
+`src/components/layout/require-role.tsx`, `src/app/(app)/onboarding/`,
+`src/app/(app)/cuenta/`.
 
 ---
 
@@ -27,7 +29,8 @@ perfil. Es lo que permite tratarlas como una acción sin coste.
 Registro
   → /onboarding
      ├─ paso 1: completar perfil (nombre + teléfono)   PATCH /users/me
-     └─ paso 2: elegir espacio  → activa el perfil y va a /comprar o /viajar
+     └─ paso 2: seleccionar perfiles (uno o los dos) → activa en orden
+                y va a `next` o al inicio del primer perfil (onboardingRedirect)
 
 O bien: el usuario entra directo a /comprar sin rol BUYER
   → RequireRole ofrece "Activar perfil de comprador"
@@ -57,6 +60,24 @@ en el modelo hub, Operaciones necesita poder contactar a ambas partes.
 
 El onboarding lo pide en el paso 1, antes de elegir espacio. Correcto.
 
+## Onboarding y cuenta (2026-12-10)
+
+- **Selección múltiple.** Tarjetas con casilla: comprador, viajero o los dos (un
+  usuario puede ser ambos). Los perfiles ya activos aparecen marcados,
+  deshabilitados y con «Activo». La preselección sale de `next`
+  (`initialProfileSelection`): `next=/viajar` marca viajero. Un único botón
+  «Continuar» activa los perfiles en orden, llama a `refreshUser()` y redirige.
+  Con los dos perfiles activos, redirige directamente. Se retiró «Omitir»: sin
+  perfil no hay ninguna pantalla útil.
+- **Perfil (`ProfileForm`).** `profilesApi.updateMe` (`PATCH /users/me`) parsea
+  la respuesta con Zod. `mapProfileValidationErrors` (`validation.ts`) lleva los
+  `details` de `VALIDATION_ERROR` a cada campo con mensaje en español y enfoca el
+  primero; si ninguno encaja, toast.
+- **`/cuenta`.** Fila «Verificación de identidad» para usuarios `TRAVELER`
+  (`useMyKycCase`, etiquetas en `kyc-status.ts`), con «Verificar identidad»
+  mientras no esté aprobada (→ FE-E3).
+- **`/verificacion`.** Envuelta en `RequireRole role="TRAVELER"`.
+
 ## Deuda
 
 Sin riesgos con id. Deuda menor:
@@ -67,12 +88,13 @@ Sin riesgos con id. Deuda menor:
 - `TRAVELER_PROFILE_REQUIRED` y `BUYER_PROFILE_REQUIRED` tampoco están mapeados.
 - No hay forma de **desactivar** un perfil, ni de ver qué perfiles tiene activos
   el usuario más allá de los roles.
-- No hay estado de verificación del viajero visible: el perfil de viajero se
-  activa, pero el KYC —que es lo que realmente habilita reclamar— no tiene
-  superficie (→ FE-E3).
-- `api.ts` no valida la respuesta con Zod, al contrario que el resto de features.
-  Es una inconsistencia menor: la respuesta se usa poco, pero rompe la regla.
-- Sin pruebas.
+- Las activaciones de perfil (`POST /users/me/*-profile`) siguen sin esquema Zod;
+  `updateMe` sí lo tiene desde el 2026-12-10.
+- Los mensajes de `VALIDATION_ERROR` del backend llegan en inglés
+  (class-validator): `validation.ts` los traduce por campo; un código estable por
+  regla evitaría depender del texto.
+- Pruebas: `onboarding.test.ts` y `kyc-status.test.ts`; sin pruebas de
+  componentes.
 
 ## Pendientes
 

@@ -5,9 +5,12 @@ import {
   Order,
   OrderDetail,
   OrderListRow,
+  PricingQuote,
+  SizeCategory,
   orderDetailSchema,
   orderListRowSchema,
   orderSchema,
+  pricingQuoteSchema,
 } from "./schemas";
 
 export interface CreateOrderInput {
@@ -18,23 +21,20 @@ export interface CreateOrderInput {
   productUrl: string;
   estimatedPriceAmount: number;
   estimatedPriceCurrency: string;
-  sizeCategory: string;
+  sizeCategory: SizeCategory;
   neededBy?: string;
 }
 
-/** El quote público solo entrega el total aproximado (sin desglose). */
-export interface PricingQuote {
-  estimatedTotal: number;
-}
+export type { PricingQuote };
 
 export const ordersApi = {
   async create(input: CreateOrderInput): Promise<Order> {
     return orderSchema.parse(await apiPost<Order>("/orders", input));
   },
 
-  /** Cotización pública: misma fórmula que fija la ganancia al crear. */
-  quote(price: number, size: string): Promise<PricingQuote> {
-    return apiGet<PricingQuote>("/pricing/quote", { price, size });
+  /** Cotización pública: misma fórmula que fija el total al crear. Solo el total, sin desglose. */
+  async quote(price: number, size: SizeCategory): Promise<PricingQuote> {
+    return pricingQuoteSchema.parse(await apiGet<PricingQuote>("/pricing/quote", { price, size }));
   },
 
   async list(params: {

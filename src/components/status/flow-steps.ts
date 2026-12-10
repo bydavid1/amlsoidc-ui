@@ -11,37 +11,37 @@ export interface FlowStep {
 }
 
 /** Paso común a los tres flujos antes de que alguien acepte el pedido. */
-const SEARCHING_STEP: FlowStep = { key: "PENDING_ASSIGNMENT", phrase: "Buscando viajero para tu pedido" };
+const SEARCHING_STEP: FlowStep = { key: "PENDING_ASSIGNMENT", phrase: "Buscando viajero" };
 
 /**
- * Narrativa en primera persona (comprador), un array por flujo — NO hay
- * lógica de "si es tal flujo entonces tal texto" desperdigada, todo el
- * vocabulario vive acá.
+ * Pasos de cada flujo, en orden. Hoy solo se consumen las claves (progreso del
+ * viajero en `traveler-steps.ts`); las etiquetas visibles de estado salen de
+ * `order-status.ts`. `phrase` usa la misma terminología funcional.
  */
 export const FLOW_STEPS: Record<FlowType, FlowStep[]> = {
   TRAVELER_PURCHASES_PRODUCT: [
     SEARCHING_STEP,
-    { key: "AWAITING_PURCHASE", phrase: "Tu viajero va a comprar el producto" },
-    { key: "PURCHASED", phrase: "Tu viajero ya lo compró" },
-    { key: "IN_TRANSIT", phrase: "Va en camino" },
+    { key: "AWAITING_PURCHASE", phrase: "Compra pendiente" },
+    { key: "PURCHASED", phrase: "Producto comprado" },
+    { key: "IN_TRANSIT", phrase: "En camino" },
     { key: "DELIVERED", phrase: "Entregado" },
   ],
   BRINGO_PURCHASES_DIRECT_DELIVERY: [
     SEARCHING_STEP,
-    { key: "AWAITING_PURCHASE", phrase: "Bringo está comprando tu producto" },
-    { key: "PURCHASED", phrase: "En camino a tu viajero" },
-    { key: "RECEIVED_BY_TRAVELER", phrase: "Tu viajero ya lo tiene" },
-    { key: "IN_TRANSIT", phrase: "En camino a ti" },
+    { key: "AWAITING_PURCHASE", phrase: "Compra pendiente" },
+    { key: "PURCHASED", phrase: "Envío al viajero" },
+    { key: "RECEIVED_BY_TRAVELER", phrase: "En manos del viajero" },
+    { key: "IN_TRANSIT", phrase: "En camino" },
     { key: "DELIVERED", phrase: "Entregado" },
   ],
   BRINGO_PURCHASES_HUB_DELIVERY: [
     SEARCHING_STEP,
-    { key: "AWAITING_PURCHASE", phrase: "Bringo está comprando tu producto" },
-    { key: "PURCHASED", phrase: "En camino a tu viajero" },
-    { key: "RECEIVED_BY_TRAVELER", phrase: "Tu viajero ya lo tiene" },
-    { key: "IN_TRANSIT", phrase: "En camino a ti" },
-    { key: "HUB_RECEIVED_BY_BRINGO", phrase: "Tu viajero lo entregó en un punto Bringo" },
-    { key: "DISPATCHED_TO_BUYER", phrase: "Bringo lo está enviando a tu casa" },
+    { key: "AWAITING_PURCHASE", phrase: "Compra pendiente" },
+    { key: "PURCHASED", phrase: "Envío al viajero" },
+    { key: "RECEIVED_BY_TRAVELER", phrase: "En manos del viajero" },
+    { key: "IN_TRANSIT", phrase: "En camino" },
+    { key: "HUB_RECEIVED_BY_BRINGO", phrase: "Recibido en el punto de consolidación" },
+    { key: "DISPATCHED_TO_BUYER", phrase: "Despachado al comprador" },
     { key: "DELIVERED", phrase: "Entregado" },
   ],
 };

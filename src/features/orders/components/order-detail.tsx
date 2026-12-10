@@ -28,12 +28,16 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCities, useCorridors } from "@/features/geography/api";
 import { ReportIssueDialog } from "@/features/incidents/report-issue-dialog";
+import { usePayment } from "@/features/payments/api";
 import { PaymentCard } from "@/features/payments/components/payment-card";
 import { RatingDialog } from "@/features/ratings/rating-dialog";
 import { ApiError } from "@/lib/api/types";
 import { formatDay } from "@/lib/dates";
-import { useCancelOrder, useConfirmDelivery, useOrder } from "../hooks";
+import { ACTIVE_ORDER_STATUSES, useCancelOrder, useConfirmDelivery, useOrder } from "../hooks";
+import { buyerNextStep } from "../next-step";
+import { repeatOrderHref } from "../order-prefill";
 import { CancelOrderDialog } from "./cancel-order-dialog";
+import { NextStepCard, NextStepSkeleton } from "./next-step-card";
 import {
   formatLongDate,
   formatMoney,
@@ -43,14 +47,6 @@ import {
   storeHost,
 } from "./order-format";
 import { SizeIcon } from "./size-icon";
-
-const ACTIVE_STATUSES = new Set([
-  "PENDING_ASSIGNMENT",
-  "ASSIGNED",
-  "SOURCING",
-  "IN_TRANSIT",
-  "READY_FOR_DELIVERY",
-]);
 
 /** Card de sección del detalle: icono, título y contenido. */
 function DetailCard({
@@ -100,6 +96,10 @@ function OrderDetailSkeleton() {
 
 export function OrderDetail({ orderId }: { orderId: string }) {
   const query = useOrder(orderId, { poll: true });
+  const active = !query.data || ACTIVE_ORDER_STATUSES.has(query.data.status);
+  // El pago se consulta en todos los estados: un viaje cancelado devuelve el
+  // pedido a pendiente sin tocar el pago, y un cancelado puede tener reembolso.
+  const payment = usePayment(orderId, { enabled: query.isSuccess, poll: active });
   const confirmDelivery = useConfirmDelivery();
   const cancelOrder = useCancelOrder();
   // Solo para mostrar nombres de ruta y ciudad (catálogos públicos, en caché).
@@ -139,11 +139,22 @@ export function OrderDetail({ orderId }: { orderId: string }) {
   const status = order.status as OrderStatus;
   const busy = confirmDelivery.isPending || cancelOrder.isPending;
 
-  const canConfirmDelivery = buyerActions.canConfirmDelivery(status);
-  const canRate = buyerActions.canRate(status);
+  const nextStep = buyerNextStep({
+    status: order.status,
+    flow: order.fulfillmentType,
+    fulfillmentStatus: order.fulfillmentStatus,
+    paymentStatus: payment.data?.status ?? null,
+    neededBy: order.neededBy,
+  });
+
+  // La acción de «Siguiente paso» no se repite en el resumen.
+  const canConfirmDelivery =
+    buyerActions.canConfirmDelivery(status) && nextStep.action !== "confirm-delivery";
+  const canRate = buyerActions.canRate(status) && nextStep.action !== "rate";
   const canCancel = buyerActions.canCancel(status, order.fulfillmentStatus);
   const canReportIssue = buyerActions.canReportIssue(status);
   const hasActions = canConfirmDelivery || canRate || canCancel || canReportIssue;
+  const serviceAmount = Math.max(0, order.estimatedTotalAmount - order.estimatedPriceAmount);
 
   const corridor = corridors.data?.find(
     (c) => c.origin.id === order.originCountryId && c.destination.id === order.destinationCountryId,
@@ -168,6 +179,19 @@ export function OrderDetail({ orderId }: { orderId: string }) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         {/* Estado y acciones: primero en móvil, columna derecha en escritorio */}
         <div className="space-y-6 lg:col-start-2 lg:row-start-1">
+          {payment.isLoading ? (
+            <NextStepSkeleton />
+          ) : (
+            <NextStepCard
+              orderId={order.id}
+              step={nextStep}
+              repeatHref={repeatOrderHref(order)}
+              confirmPending={confirmDelivery.isPending}
+              disabled={busy}
+              onConfirmDelivery={() => confirmDelivery.mutate(order.id)}
+            />
+          )}
+
           <section
             aria-labelledby="order-summary-title"
             className="space-y-5 rounded-[24px] border border-hairline bg-card p-5 sm:p-6"
@@ -180,10 +204,23 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                 {formatMoney(order.estimatedTotalAmount, currency)}{" "}
                 <span className="text-base text-body-text">{currency}</span>
               </p>
-              <p className="caption text-body-text">Producto y servicio incluidos.</p>
             </div>
 
-            <PaymentCard orderId={order.id} orderStatus={status} />
+            {/* Servicio de entrega = total − precio: el comprador conoce ambos; nunca el reparto interno */}
+            <dl className="space-y-2">
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="body-sm text-body-text">Precio del producto</dt>
+                <dd className="number-display text-sm text-ink">
+                  {formatMoney(order.estimatedPriceAmount, currency)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="body-sm text-body-text">Servicio de entrega</dt>
+                <dd className="number-display text-sm text-ink">{formatMoney(serviceAmount, currency)}</dd>
+              </div>
+            </dl>
+
+            <PaymentCard payment={payment.data} />
 
             {/* acciones disponibles SEGÚN el estado real (la máquina vive en el backend) */}
             {hasActions && (
@@ -243,7 +280,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
             title="Estado"
             icon={ListChecks}
             aside={
-              ACTIVE_STATUSES.has(status) ? (
+              ACTIVE_ORDER_STATUSES.has(status) ? (
                 <span className="caption text-body-text">Se actualiza cada 30 s</span>
               ) : undefined
             }
@@ -300,11 +337,6 @@ export function OrderDetail({ orderId }: { orderId: string }) {
                   <ExternalLink aria-hidden className="size-3.5 shrink-0" />
                   <span className="sr-only">(se abre en una pestaña nueva)</span>
                 </a>
-              </DetailItem>
-              <DetailItem label="Precio del producto">
-                <span className="number-display text-sm text-ink">
-                  {formatMoney(order.estimatedPriceAmount, currency)} {currency}
-                </span>
               </DetailItem>
               <DetailItem label="Tamaño">
                 <span className="inline-flex items-center gap-2">

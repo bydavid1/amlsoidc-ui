@@ -11,13 +11,17 @@ Ficheros: `src/features/orders/**`, `src/app/(app)/comprar/**`.
 
 | Fichero | Qué es |
 |---------|--------|
-| `api.ts` | `create`, `quote`, `list`, `get`, `confirmDelivery`, `cancel`, `rate`, `reportIssue` |
-| `hooks.ts` | `useMyOrders`, `useOrder`, y los hooks de acción |
-| `schemas.ts` | Esquemas de respuesta y del formulario de creación |
+| `api.ts` | `create`, `quote` (parseada con `pricingQuoteSchema`), `list`, `get`, `confirmDelivery`, `cancel`, `rate`, `reportIssue` |
+| `hooks.ts` | `useMyOrders`, `useOrder` (polling solo mientras el pedido está activo), `useSizeQuotes` (cotización por tamaño con debounce), `ACTIVE_ORDER_STATUSES` y los hooks de acción |
+| `schemas.ts` | Esquemas de respuesta y del formulario de creación (`sizeCategory` obligatorio, precio con 2 decimales como máximo). `SIZE_UI`: etiqueta, referencia de equipaje y ejemplos por tamaño (también lo usa la curaduría de `/admin`) |
+| `next-step.ts` | `buyerNextStep({ status, flow, fulfillmentStatus, paymentStatus, neededBy })` → `{ title, description, action? }`: el bloque «Siguiente paso» del detalle. Función pura con `next-step.test.ts` |
+| `order-prefill.ts` | Parámetros de `/comprar/nuevo` (`parseOrderPrefill`), enlace de «Repetir pedido» (`repeatOrderHref`), `isQuotablePrice`. Con `order-prefill.test.ts` |
 | `product-resolver.ts` | Heurística local de resolución de producto por URL |
-| `components/create-order-form.tsx` | Asistente de 3 pasos (Producto, Entrega, Resumen) con `FormSteps`, `FormSection` y `FormActions` |
+| `components/create-order-form.tsx` | Asistente de 3 pasos (Producto, Entrega, Resumen) con `FormSteps`, `FormSection` y `FormActions`. El tamaño del paquete va en «Producto»; el resumen muestra tamaño, «Precio del producto», «Servicio de entrega» y «Total estimado» |
+| `components/size-selector.tsx` | Tres tarjetas de tamaño como grupo de radios nativos (`role="radiogroup"`): icono de `size-icon.tsx`, etiqueta, referencia de equipaje, ejemplos y total estimado de esa opción |
+| `components/next-step-card.tsx` | Bloque «Siguiente paso»: título, una o dos frases y la acción (`Pagar pedido`, `Confirmar entrega`, `Calificar pedido` o `Repetir pedido`). La acción no se repite en el resumen |
 | `components/order-list.tsx` | `ListCard` con una fila por pedido (icono por tamaño, fecha, total, estado), filtro por estado (incluye `EXPIRED`), paginación infinita y estados vacío/error |
-| `components/order-detail.tsx` | Detalle a dos columnas en escritorio: total, pago, acciones, estado (stepper vertical) y viajero a un lado; datos (`DetailList`) e historial al otro. En móvil, total y acciones primero |
+| `components/order-detail.tsx` | Detalle a dos columnas en escritorio: «Siguiente paso», resumen (total, precio del producto, servicio de entrega, estado del pago y acciones secundarias), estado (stepper vertical) y viajero a un lado; datos (`DetailList`) e historial al otro. En móvil, «Siguiente paso» y resumen primero |
 | `components/cancel-order-dialog.tsx` | Confirmación de «Cancelar pedido» (sustituye a `window.confirm`; la mutación sigue en `useCancelOrder`) |
 | `components/form-steps.tsx`, `size-icon.tsx`, `order-format.ts` | Indicador de pasos, icono por tamaño y formato de importes y fechas (con prueba). `neededBy` es fecha de día: se muestra con `formatDay` de `lib/dates` |
 
@@ -25,7 +29,7 @@ Ficheros: `src/features/orders/**`, `src/app/(app)/comprar/**`.
 
 | Método | Ruta | Nota |
 |--------|------|------|
-| GET | `/pricing/quote?price=&size=` | **Público**; solo devuelve el total |
+| GET | `/pricing/quote?price=&size=` | **Público**; solo devuelve el total. En el formulario, una consulta por tamaño tras 400 ms sin cambios en el precio |
 | POST | `/orders` | |
 | GET | `/orders` | **Cursor real** (`limit + 1` en el backend) |
 | GET | `/orders/:id` | Detalle + timeline + viajero público. Ya no incluye `receivingAddress` (R-30) |
@@ -35,14 +39,17 @@ Ficheros: `src/features/orders/**`, `src/app/(app)/comprar/**`.
 | POST | `/orders/:orderId/report-issue` | |
 
 Además consume `catalog` (productos recomendados) y `geography` (países, ciudades,
-corredores) desde el formulario de creación.
+corredores) desde el formulario de creación, y `payments` (`GET /orders/:id/payment`)
+desde el detalle, en **todos** los estados: un viaje cancelado devuelve el pedido a
+`PENDING_ASSIGNMENT` sin tocar el pago, y un cancelado puede tener reembolso.
 
 ## Estado y hooks
 
 | Hook | Tipo | Nota |
 |------|------|------|
 | `useMyOrders(status?)` | `useInfiniteQuery` | Páginas de 10, `getNextPageParam` desde `meta.nextCursor` |
-| `useOrder(orderId, { poll })` | `useQuery` | `refetchInterval: 30s` cuando el pedido está activo |
+| `useOrder(orderId, { poll })` | `useQuery` | `refetchInterval: 30s` mientras el estado esté en `ACTIVE_ORDER_STATUSES` (incluye `DELIVERED` y `DISPUTED`, que cambian sin el comprador); un pedido cerrado deja de consultarse |
+| `useSizeQuotes(price)` | `useQueries` | Total estimado de `SMALL`, `MEDIUM` y `LARGE` con el precio estable 400 ms; el resumen reutiliza la consulta del tamaño elegido |
 | `useConfirmDelivery`, `useCancelOrder`, … | `useMutation` | Vía el helper común `useOrderAction` |
 
 Claves jerárquicas: `["orders", "list", { status }]` y
@@ -66,10 +73,69 @@ es el estado que cambió.** Se avisa y se refresca en lugar de reintentar a cieg
 ```
 1. El comprador pega la URL del producto
 2. LocalProductResolver infiere tienda, país e incluso nombre del path
-3. Elige tamaño (SMALL/MEDIUM/LARGE) y ciudad de entrega
-4. GET /pricing/quote → total aproximado EN VIVO
-5. POST /orders
+3. Elige el tamaño del paquete (obligatorio) viendo el total estimado de cada opción
+4. Elige país y ciudad de entrega
+5. Resumen: precio del producto, servicio de entrega y total estimado del tamaño elegido
+6. POST /orders con el sizeCategory elegido
 ```
+
+### Tamaño del paquete (fase 2, 2026-12-10)
+
+Antes se cotizaba y creaba todo pedido como `MEDIUM`, e ignoraba el `size` de la
+vitrina: se cobraba mal y el viajero juzgaba «si cabe» con un dato falso. Ahora:
+
+- `sizeCategory` es obligatorio en `createOrderFormSchema` («Selecciona el tamaño
+  del paquete»). Al pulsar «Continuar» sin tamaño, el error aparece y el foco va
+  al grupo.
+- Si llega `size` válido en la URL se preselecciona; si no, no hay preselección.
+- Referencias: Pequeño (bolso de mano: audífonos, perfume, reloj, cosméticos),
+  Mediano (maleta de mano: teléfono, tablet, laptop, zapatos), Grande (maleta
+  facturada: consola de videojuegos, freidora de aire, cafetera).
+- Verificado en el navegador: un pedido creado con `size=LARGE` llega a la API
+  como `LARGE` y su `estimatedTotalAmount` coincide con el total del resumen.
+
+### Parámetros de `/comprar/nuevo`
+
+| Parámetro | Uso |
+|-----------|-----|
+| `name`, `url`, `price` | Nombre, enlace y precio (> 0) |
+| `size` | `SMALL` · `MEDIUM` · `LARGE` (nuevo) |
+| `repeat=1` | Viene de «Repetir pedido»: aviso «Datos copiados del pedido anterior» |
+| `image` | Lo envía la vitrina; no se usa |
+
+## Detalle del pedido (fase 2, 2026-12-10)
+
+### «Siguiente paso»
+
+`buyerNextStep` dice en una o dos frases qué ocurre y si el comprador tiene que
+actuar. Cada texto se contrastó con el backend:
+
+| Estado | Texto (resumen) | Acción |
+|--------|-----------------|--------|
+| `PENDING_ASSIGNMENT` | Visible para los viajeros de la ruta; el pago se solicita al reclamarlo. Con `neededBy`: «Si ningún viajero lo reclama antes del {fecha}, el pedido expira» (la API expira cuando `neededBy < now`, medianoche UTC). Si ya hay pago (viaje cancelado), lo dice | — |
+| `ASSIGNED` / `SOURCING` sin pago | Pagar para que se realice la compra (o «el último intento fue rechazado») | Pagar pedido |
+| `ASSIGNED` pagado | Compra el viajero (A) o la Plataforma (B/C) | — |
+| `SOURCING` | Recepción del producto (A), envío al viajero (B/C), inicio del viaje | — |
+| `IN_TRANSIT` | Entrega en el punto de consolidación (C) o entrega directa (A/B) | — |
+| `READY_FOR_DELIVERY` | Confirmar al recibir; en A/B, «si no, reporta un problema» | Confirmar entrega |
+| `DELIVERED` | Calificar; sin calificación se completa al vencer el plazo | Calificar pedido |
+| `COMPLETED`, `CANCELLED`, `EXPIRED` | Sin acciones pendientes; estado del cobro | Repetir pedido |
+| `DISPUTED` | La Plataforma resuelve si continúa o se cancela | — |
+
+Un pago pendiente en un estado pagable tiene prioridad: la acción es pagar.
+
+### Resumen
+
+«Total estimado» con «Precio del producto» y «Servicio de entrega» (total −
+precio, que el comprador puede calcular; nunca el reparto viajero/plataforma),
+el estado del pago (`PaymentCard`) y las acciones que no están en «Siguiente
+paso» (confirmar entrega si el paso es pagar, reportar un problema, cancelar).
+«Precio del producto» salió de «Datos del pedido» para no repetirse.
+
+### «Repetir pedido»
+
+En `COMPLETED`, `CANCELLED` y `EXPIRED`, botón secundario en «Siguiente paso»
+que abre `/comprar/nuevo` con nombre, enlace, precio, tamaño y `repeat=1`.
 
 `product-resolver.ts` es una heurística **de cliente**: reconoce ocho dominios
 (Amazon en cuatro países, Walmart, Best Buy, eBay, Apple), infiere el nombre
@@ -82,9 +148,11 @@ verificación de precio). Registrado como pendiente de decisión.
 
 ## Regla de visibilidad del dinero
 
-El comprador ve **solo** `estimatedTotalAmount`. El DTO del backend no expone
-`platformFeeAmount` ni `travelerRewardAmount`, así que la regla se respeta por
-construcción: **no hay nada que ocultar en el cliente**.
+El comprador ve `estimatedTotalAmount` y, por decisión del 2026-12-10, la línea
+«Servicio de entrega» = total − precio (dos cifras que él mismo conoce: escribe el
+precio). Nunca ve el reparto entre viajero y plataforma. El DTO del backend no
+expone `platformFeeAmount` ni `travelerRewardAmount`, así que la regla se respeta
+por construcción: **no hay nada que ocultar en el cliente**.
 
 Al añadir una pantalla nueva, no reconstruyas el desglose desde otras fuentes.
 
@@ -111,10 +179,10 @@ Al añadir una pantalla nueva, no reconstruyas el desglose desde otras fuentes.
   `409` y se trata con el aviso genérico de estado cambiado).
 - No se puede **editar** un encargo: ni corregir un precio, ni cambiar la fecha
   límite. El backend tampoco lo permite.
-- El formulario crea y cotiza todo pedido como `MEDIUM` (`DEFAULT_SIZE`): no hay
-  selector de tamaño y el `size` que envían los productos recomendados se ignora.
-  El total del resumen puede diferir del de la vitrina para productos `SMALL`/`LARGE`.
-- El detalle hace polling cada 30 s sin pausar en segundo plano (→ FE-E9).
+- El detalle hace polling cada 30 s mientras el pedido está activo, sin pausar en
+  segundo plano (→ FE-E9). Desde la fase 2 deja de consultar un pedido cerrado.
+- `VALIDATION_ERROR` del alta se mapea con una tabla de campos y lleva al paso del
+  campo; un campo desconocido produce un toast.
 - La resolución de producto vive en el cliente con ocho dominios cableados.
 - Sin pruebas del formulario ni del flujo de acciones (solo unitarias de
   `components/status/order-status.ts`).
@@ -127,4 +195,6 @@ Al añadir una pantalla nueva, no reconstruyas el desglose desde otras fuentes.
 - [ ] Decidir si `LocalProductResolver` pasa al backend
 - [ ] Pausar el polling en segundo plano
 - [ ] e2e: crear encargo y verlo en la lista
-- [ ] Pruebas del formulario de creación con cotización en vivo
+- [ ] Pruebas del formulario de creación con cotización en vivo (las reglas puras ya tienen prueba: `order-prefill.test.ts`, `next-step.test.ts`)
+- [x] *2026-12-10* Selector de tamaño obligatorio y cotización por tamaño (fase 2)
+- [x] *2026-12-10* «Siguiente paso», «Repetir pedido» y desglose «Servicio de entrega» en el detalle (fase 2)
