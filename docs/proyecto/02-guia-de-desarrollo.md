@@ -38,6 +38,14 @@ tu `.env.local`, bórrala.
 - El `.env.local.example` y el `.env.example` del backend coinciden en `3006`
   (→ R-09).
 
+### Caché de Turbopack en desarrollo
+
+`next dev` guarda una caché persistente en `.next/dev/cache` que puede crecer
+varios GB en una sesión larga. En un equipo con poco disco, arranca con
+`NEXT_DEV_FS_CACHE=0` (`next.config.ts`) para desactivarla: la primera
+compilación de cada ruta tarda algo más y el disco no crece. Borrar
+`.next/dev/cache` con el servidor parado es seguro.
+
 ## 2. Comandos
 
 ```bash
