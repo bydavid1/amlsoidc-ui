@@ -229,7 +229,7 @@ export function KycCaseDetail({ caseId }: { caseId: string }) {
             }
           />
         ) : (
-          <ErrorState title="No se pudo cargar el expediente" onRetry={() => void query.refetch()} />
+          <ErrorState title="No se pudo cargar el expediente" error={query.error} onRetry={() => void query.refetch()} />
         )}
       </PageContainer>
     );

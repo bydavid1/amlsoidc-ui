@@ -57,7 +57,7 @@ export default function AdminConfigurationPage() {
           <Skeleton className="h-72 w-full rounded-[24px]" />
         </div>
       ) : setting.isError ? (
-        <ErrorState title="No se pudo cargar la configuración" onRetry={() => void setting.refetch()} />
+        <ErrorState title="No se pudo cargar la configuración" error={setting.error} onRetry={() => void setting.refetch()} />
       ) : (
         <form
           className="space-y-6"

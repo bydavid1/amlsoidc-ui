@@ -191,7 +191,7 @@ export function UserProfile({ userId }: { userId: string }) {
             }
           />
         ) : (
-          <ErrorState title="No se pudo cargar el usuario" onRetry={() => void query.refetch()} />
+          <ErrorState title="No se pudo cargar el usuario" error={query.error} onRetry={() => void query.refetch()} />
         )}
       </PageContainer>
     );

@@ -115,6 +115,7 @@ export function TripList() {
     return (
       <ErrorState
         title="No se pudieron cargar los viajes"
+        error={query.error}
         onRetry={() => void query.refetch()}
       />
     );

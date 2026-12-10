@@ -99,7 +99,7 @@ export function AdminOrderDetail({ orderId }: { orderId: string }) {
             }
           />
         ) : (
-          <ErrorState title="No se pudo cargar el pedido" onRetry={() => void query.refetch()} />
+          <ErrorState title="No se pudo cargar el pedido" error={query.error} onRetry={() => void query.refetch()} />
         )}
       </PageContainer>
     );

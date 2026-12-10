@@ -393,6 +393,7 @@ export function AssignmentBoard() {
     return (
       <ErrorState
         title="No se pudieron cargar los encargos"
+        error={query.error}
         onRetry={() => void query.refetch()}
       />
     );

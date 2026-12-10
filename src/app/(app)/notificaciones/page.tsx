@@ -149,6 +149,7 @@ export default function NotificationsPage() {
       {query.isError && (
         <ErrorState
           title="No se pudieron cargar las notificaciones"
+          error={query.error}
           onRetry={() => void query.refetch()}
         />
       )}

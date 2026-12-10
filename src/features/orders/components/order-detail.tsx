@@ -128,6 +128,7 @@ export function OrderDetail({ orderId }: { orderId: string }) {
         ) : (
           <ErrorState
             title="No se pudo cargar el pedido"
+            error={query.error}
             onRetry={() => void query.refetch()}
           />
         )}

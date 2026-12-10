@@ -196,6 +196,7 @@ export function Dashboard() {
           ) : ordersSummary.isError ? (
             <ErrorState
               title="No se pudieron cargar las métricas de pedidos"
+              error={ordersSummary.error}
               onRetry={() => void ordersSummary.refetch()}
             />
           ) : (
@@ -211,6 +212,7 @@ export function Dashboard() {
           ) : moderationSummary.isError ? (
             <ErrorState
               title="No se pudieron cargar las métricas de riesgo"
+              error={moderationSummary.error}
               onRetry={() => void moderationSummary.refetch()}
             />
           ) : (

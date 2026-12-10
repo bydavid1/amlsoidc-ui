@@ -94,7 +94,7 @@ export function TeamRoles() {
       {users.isPending ? (
         <ListSkeleton rows={5} />
       ) : users.isError && !users.data ? (
-        <ErrorState title="No se pudieron cargar los usuarios" onRetry={() => void users.refetch()} />
+        <ErrorState title="No se pudieron cargar los usuarios" error={users.error} onRetry={() => void users.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState
           illustration={<SearchIllustration />}

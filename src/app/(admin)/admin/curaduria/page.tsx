@@ -179,7 +179,7 @@ export default function AdminCurationPage() {
         {products.isLoading ? (
           <ListSkeleton rows={3} />
         ) : products.isError ? (
-          <ErrorState title="No se pudieron cargar los productos" onRetry={() => void products.refetch()} />
+          <ErrorState title="No se pudieron cargar los productos" error={products.error} onRetry={() => void products.refetch()} />
         ) : (products.data ?? []).length === 0 ? (
           <EmptyState illustration={<PackageIllustration />} title="Sin productos recomendados" />
         ) : (

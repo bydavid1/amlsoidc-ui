@@ -103,7 +103,7 @@ export default function AdminMoneyPage() {
           <ListSkeleton rows={5} />
         </div>
       ) : orders.isError && !orders.data ? (
-        <ErrorState title="No se pudieron cargar los pedidos" onRetry={() => void orders.refetch()} />
+        <ErrorState title="No se pudieron cargar los pedidos" error={orders.error} onRetry={() => void orders.refetch()} />
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-3">

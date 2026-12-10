@@ -231,7 +231,7 @@ export function BlocklistManager() {
       {blocklist.isPending ? (
         <ListSkeleton rows={3} />
       ) : blocklist.isError && !blocklist.data ? (
-        <ErrorState title="No se pudieron cargar los documentos bloqueados" onRetry={() => void blocklist.refetch()} />
+        <ErrorState title="No se pudieron cargar los documentos bloqueados" error={blocklist.error} onRetry={() => void blocklist.refetch()} />
       ) : rows.length === 0 ? (
         searchDocument ? (
           <EmptyState

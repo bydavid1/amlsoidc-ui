@@ -72,6 +72,7 @@ export function OrderList() {
       {query.isError && orders.length === 0 && (
         <ErrorState
           title="No se pudieron cargar los pedidos"
+          error={query.error}
           onRetry={() => void query.refetch()}
         />
       )}

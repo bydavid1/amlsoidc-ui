@@ -207,7 +207,7 @@ export function TravelerRiskProfile({ travelerProfileId }: { travelerProfileId: 
             }
           />
         ) : (
-          <ErrorState title="No se pudo cargar el perfil de riesgo" onRetry={() => void query.refetch()} />
+          <ErrorState title="No se pudo cargar el perfil de riesgo" error={query.error} onRetry={() => void query.refetch()} />
         )}
       </PageContainer>
     );

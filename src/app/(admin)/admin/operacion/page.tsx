@@ -354,6 +354,7 @@ function AdminOperationsPage() {
         ) : orders.isError && !orders.data ? (
           <ErrorState
             title="No se pudieron cargar los pedidos"
+            error={orders.error}
             onRetry={() => void orders.refetch()}
           />
         ) : rows.length === 0 ? (

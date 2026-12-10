@@ -50,9 +50,10 @@ Toda respuesta de error se normaliza a un `ApiError` con `code`, `message`,
 `details` trae `[{ field, errors[] }]` en los `VALIDATION_ERROR`, y es lo que
 permite mapear el error del backend al campo del formulario.
 
-`requestId` es el puente al log del backend. Hoy **no se muestra en ninguna
-pantalla ni se envía a ninguna herramienta**, lo cual desperdicia lo mejor que
-tiene el contrato de errores.
+`requestId` es el puente al log del backend. Desde el 2026-12-10 `ErrorState` lo
+muestra como «Referencia: …» en las pantallas de error de carga (todas pasan
+`error={query.error}`), para que soporte localice la petición en el log. Todavía
+no se envía a ninguna herramienta de captura de errores.
 
 ## Sesión: `tokenStore`
 
@@ -156,8 +157,8 @@ HTTP tenga que conocer el router.
 
 **Además, no cubierto por un id:**
 
-- El `requestId` se captura y **no se usa**: ni se muestra al usuario en errores
-  irrecuperables, ni se envía a ninguna herramienta de errores (→ FE-E6).
+- El `requestId` se muestra en las pantallas de error de carga, pero no se envía
+  a ninguna herramienta de errores (→ FE-E6).
 - No hay timeout configurado en la instancia de axios: una petición colgada se
   queda colgada.
 - No hay cancelación con `AbortSignal`: navegar fuera de una pantalla no cancela
@@ -172,7 +173,7 @@ HTTP tenga que conocer el router.
 ## Pendientes
 
 - [x] *2026-12-10* Serializar el refresh entre pestañas (→ R-07)
-- [ ] Mostrar el `requestId` en pantallas de error irrecuperable
+- [x] *2026-12-10* Mostrar el `requestId` en pantallas de error irrecuperable
 - [ ] Enviar el `requestId` a una herramienta de captura de errores
 - [ ] `timeout` en la instancia de axios
 - [ ] Cancelación con `AbortSignal` al desmontar

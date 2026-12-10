@@ -58,6 +58,7 @@ export function AvailableOrders({ tripId }: { tripId: string }) {
     ) : (
       <ErrorState
         title="No se pudieron cargar los encargos disponibles"
+        error={query.error}
         onRetry={() => void query.refetch()}
       />
     );

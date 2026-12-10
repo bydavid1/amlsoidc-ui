@@ -87,7 +87,7 @@ export default function TripOrdersHubPage() {
               }
             />
           ) : (
-            <ErrorState title="No se pudo cargar el viaje" onRetry={() => void trip.refetch()} />
+            <ErrorState title="No se pudo cargar el viaje" error={trip.error} onRetry={() => void trip.refetch()} />
           )
         ) : trip.data ? (
           <>
@@ -136,6 +136,7 @@ export default function TripOrdersHubPage() {
               ) : assignments.isError ? (
                 <ErrorState
                   title="No se pudieron cargar los encargos reclamados"
+                  error={assignments.error}
                   onRetry={() => void assignments.refetch()}
                 />
               ) : claimed.length === 0 && status === "OPEN" ? (

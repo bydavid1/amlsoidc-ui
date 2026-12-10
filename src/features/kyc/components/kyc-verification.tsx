@@ -156,6 +156,7 @@ export function KycVerification() {
     return (
       <ErrorState
         title="No se pudo cargar el estado de la verificación"
+        error={query.error}
         onRetry={() => void query.refetch()}
       />
     );

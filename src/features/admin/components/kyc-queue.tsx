@@ -32,7 +32,7 @@ export function KycQueue() {
       {cases.isPending ? (
         <ListSkeleton rows={4} />
       ) : cases.isError && !cases.data ? (
-        <ErrorState title="No se pudo cargar la cola de KYC" onRetry={() => void cases.refetch()} />
+        <ErrorState title="No se pudo cargar la cola de KYC" error={cases.error} onRetry={() => void cases.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState illustration={<IdentityIllustration />} title="Sin expedientes pendientes" />
       ) : (

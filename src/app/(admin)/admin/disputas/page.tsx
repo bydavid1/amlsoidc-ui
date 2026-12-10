@@ -172,7 +172,7 @@ export default function AdminDisputesPage() {
         {open.isPending ? (
           <ListSkeleton rows={3} />
         ) : open.isError && !open.data ? (
-          <ErrorState title="No se pudieron cargar las disputas" onRetry={() => void open.refetch()} />
+          <ErrorState title="No se pudieron cargar las disputas" error={open.error} onRetry={() => void open.refetch()} />
         ) : openRows.length === 0 ? (
           <EmptyState illustration={<SuccessIllustration />} title="Sin disputas abiertas" />
         ) : (
@@ -191,7 +191,7 @@ export default function AdminDisputesPage() {
         {closed.isPending ? (
           <ListSkeleton rows={2} />
         ) : closed.isError && !closed.data ? (
-          <ErrorState title="No se pudieron cargar las disputas resueltas" onRetry={() => void closed.refetch()} />
+          <ErrorState title="No se pudieron cargar las disputas resueltas" error={closed.error} onRetry={() => void closed.refetch()} />
         ) : closedRows.length === 0 ? (
           <EmptyState
             compact

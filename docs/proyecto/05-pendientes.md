@@ -61,9 +61,10 @@ Convención: `[ ]` abierto · `[~]` en curso · `[x]` cerrado con fecha.
       `DISPUTE_ALREADY_OPEN`, `ALREADY_RATED`, además de
       `TRAVELER_LIMIT_EXCEEDED`, `KYC_ARTIFACT_NOT_FOUND` y
       `KYC_CASE_ALREADY_RESOLVED`.
-- [~] Mostrar el `requestId` en las pantallas de error irrecuperable: la API ya
-      lo entrega y es lo que hace útil un reporte de soporte. *2026-12-10:*
+- [x] *2026-12-10* Mostrar el `requestId` en las pantallas de error irrecuperable:
       `ErrorState` acepta `error` y muestra «Referencia: …» si es un `ApiError`.
+      Los 28 `ErrorState` de carga pasan `error={query.error}` (el de «Viaje no
+      publicado» no: es un estado de negocio).
 - [ ] Paginación en la UI de los listados que la API ya pagina con
       `meta.nextCursor` (→ R-06/R-45, backend resuelto 2026-12-10):
       encargos del viajero, notificaciones, y todos los de administración.

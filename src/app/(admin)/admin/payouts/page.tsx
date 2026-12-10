@@ -305,7 +305,7 @@ export default function AdminPayoutsPage() {
         {due.isPending ? (
           <ListSkeleton rows={3} />
         ) : due.isError && !due.data ? (
-          <ErrorState title="No se pudieron cargar los pagos pendientes" onRetry={() => void due.refetch()} />
+          <ErrorState title="No se pudieron cargar los pagos pendientes" error={due.error} onRetry={() => void due.refetch()} />
         ) : dueRows.length === 0 ? (
           <EmptyState illustration={<SuccessIllustration />} title="Sin pagos pendientes" />
         ) : (
@@ -333,7 +333,7 @@ export default function AdminPayoutsPage() {
         {refunds.isPending ? (
           <ListSkeleton rows={2} />
         ) : refunds.isError && !refunds.data ? (
-          <ErrorState title="No se pudieron cargar los reembolsos" onRetry={() => void refunds.refetch()} />
+          <ErrorState title="No se pudieron cargar los reembolsos" error={refunds.error} onRetry={() => void refunds.refetch()} />
         ) : refundRows.length === 0 ? (
           <EmptyState
             compact
@@ -366,7 +366,7 @@ export default function AdminPayoutsPage() {
         {paid.isPending ? (
           <ListSkeleton rows={2} />
         ) : paid.isError && !paid.data ? (
-          <ErrorState title="No se pudo cargar el historial" onRetry={() => void paid.refetch()} />
+          <ErrorState title="No se pudo cargar el historial" error={paid.error} onRetry={() => void paid.refetch()} />
         ) : paidRows.length === 0 ? (
           <EmptyState
             compact
