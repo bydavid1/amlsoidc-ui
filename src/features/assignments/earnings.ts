@@ -12,8 +12,9 @@ import type { Assignment } from "./api";
  * - Flujos A y B (cualquier otro flujo): al llegar a `DELIVERED`.
  * `COMPLETED` siempre viene después de `DELIVERED`.
  *
- * Esto NO indica si el pago se ejecutó: `/assignments` no expone el estado del
- * payout (`DUE` / `PAID_OUT`).
+ * Si el pago ya se ejecutó lo dice `payoutStatus` (`PAID_OUT`), que la API
+ * expone desde el 2026-12-10; con una API anterior el campo falta y el resumen
+ * no separa pagado de pendiente.
  */
 export type TravelerWorkState =
   /** El viajero aún tiene trabajo pendiente o en espera de otra parte. */
@@ -61,11 +62,19 @@ export interface TravelerEarnings {
   inProgress: EarningsGroup;
   /** Encargos cuyo trabajo terminó y suma de `travelerRewardAmount`. */
   completed: EarningsGroup;
+  /** Completados cuyo pago aún no se registró como ejecutado. */
+  awaitingPayout: EarningsGroup;
+  /** Completados con el pago ejecutado (`PAID_OUT`). */
+  paidOut: EarningsGroup;
+  /** La API informa `payoutStatus`: solo entonces se separa pagado de pendiente. */
+  payoutKnown: boolean;
   /** Encargos activos con excepción, fuera de las sumas. */
   onHoldCount: number;
 }
 
-type EarningsInput = WorkInput & Pick<Assignment, "travelerRewardAmount">;
+type EarningsInput = WorkInput &
+  Pick<Assignment, "travelerRewardAmount"> &
+  Partial<Pick<Assignment, "payoutStatus">>;
 
 /** Suma en centavos para no acumular error de coma flotante. */
 function toCents(amount: number): number {
@@ -78,7 +87,10 @@ export function summarizeTravelerEarnings(assignments: readonly EarningsInput[])
   let inProgressCents = 0;
   let completedCount = 0;
   let completedCents = 0;
+  let paidCount = 0;
+  let paidCents = 0;
   let onHoldCount = 0;
+  let payoutKnown = true;
 
   for (const assignment of assignments) {
     const state = travelerWorkState(assignment);
@@ -88,6 +100,11 @@ export function summarizeTravelerEarnings(assignments: readonly EarningsInput[])
     } else if (state === "completed") {
       completedCount += 1;
       completedCents += toCents(assignment.travelerRewardAmount);
+      if (assignment.payoutStatus === undefined) payoutKnown = false;
+      if (assignment.payoutStatus === "PAID_OUT") {
+        paidCount += 1;
+        paidCents += toCents(assignment.travelerRewardAmount);
+      }
     } else if (state === "on-hold") {
       onHoldCount += 1;
     }
@@ -96,6 +113,9 @@ export function summarizeTravelerEarnings(assignments: readonly EarningsInput[])
   return {
     inProgress: { count: inProgressCount, amount: inProgressCents / 100 },
     completed: { count: completedCount, amount: completedCents / 100 },
+    awaitingPayout: { count: completedCount - paidCount, amount: (completedCents - paidCents) / 100 },
+    paidOut: { count: paidCount, amount: paidCents / 100 },
+    payoutKnown,
     onHoldCount,
   };
 }

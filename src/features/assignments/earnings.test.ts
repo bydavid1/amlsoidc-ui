@@ -16,6 +16,7 @@ type Row = {
   orderStatus: string;
   flowType: string;
   travelerRewardAmount: number;
+  payoutStatus?: "NOT_DUE" | "DUE" | "PAID_OUT" | null;
 };
 
 function row(overrides: Partial<Row>): Row {
@@ -93,8 +94,29 @@ describe("summarizeTravelerEarnings", () => {
     expect(summarizeTravelerEarnings([])).toEqual({
       inProgress: { count: 0, amount: 0 },
       completed: { count: 0, amount: 0 },
+      awaitingPayout: { count: 0, amount: 0 },
+      paidOut: { count: 0, amount: 0 },
+      payoutKnown: true,
       onHoldCount: 0,
     });
+  });
+
+  it("separa los completados pagados de los pendientes de pago", () => {
+    const summary = summarizeTravelerEarnings([
+      row({ id: "1", orderStatus: "READY_FOR_DELIVERY", payoutStatus: "DUE", travelerRewardAmount: 20.45 }),
+      row({ id: "2", orderStatus: "COMPLETED", payoutStatus: "PAID_OUT", travelerRewardAmount: 28 }),
+      row({ id: "3", orderStatus: "DELIVERED", payoutStatus: null, travelerRewardAmount: 5 }),
+      row({ id: "4", orderStatus: "ASSIGNED", payoutStatus: "NOT_DUE", travelerRewardAmount: 99 }),
+    ]);
+    expect(summary.payoutKnown).toBe(true);
+    expect(summary.completed).toEqual({ count: 3, amount: 53.45 });
+    expect(summary.paidOut).toEqual({ count: 1, amount: 28 });
+    expect(summary.awaitingPayout).toEqual({ count: 2, amount: 25.45 });
+  });
+
+  it("sin payoutStatus (API anterior) no separa pagado de pendiente", () => {
+    const summary = summarizeTravelerEarnings([row({ id: "1", orderStatus: "COMPLETED" })]);
+    expect(summary.payoutKnown).toBe(false);
   });
 });
 

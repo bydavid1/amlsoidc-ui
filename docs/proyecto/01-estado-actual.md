@@ -91,7 +91,7 @@ Medidas y reglas en [`06-design-system.md`](06-design-system.md) §6–§7.
 | `/viajar` | ✅ | Lista de viajes con paginación infinita real y aviso de verificación de identidad antes del primer reclamo |
 | `/viajar/nuevo` | ✅ | Publicar viaje (corredor + ciudad + fecha). La fecha replica la regla de `Trip.create` (→ R-51) |
 | `/viajar/[tripId]/encargos` | ✅ | Descubrimiento y reclamo de encargos del viaje, con orden (recientes, mayor pago, fecha límite) y aviso de verificación. La API devuelve como máximo 50 |
-| `/viajar/encargos` | ✅ | «Mis encargos»: resumen de pagos (en curso / completados), pestañas En curso, Completados y Cancelados, y «Cargar más» (`meta.nextCursor`) |
+| `/viajar/encargos` | ✅ | «Mis encargos»: resumen de pagos (en curso / pendiente de pago / pagado, con `payoutStatus`), estado del pago en cada fila, pestañas En curso, Completados y Cancelados, y «Cargar más» (`meta.nextCursor`) |
 | `/verificacion` | ✅ | KYC del viajero: estado del expediente, envío, reenvío tras `RETRY_REQUESTED` y nueva verificación tras `REJECTED` |
 | `/cuenta` | ⚠️ | Perfil editable y cierre de sesión (accesible en móvil). No muestra el estado del expediente KYC |
 | `/notificaciones` | ✅ | Bandeja con los cuatro estados y «Cargar más». La campana cuenta las no leídas de lo cargado (no hay endpoint de conteo) |

@@ -1,4 +1,4 @@
-import { CircleCheck, Clock } from "lucide-react";
+import { CircleCheck, Clock, Hourglass } from "lucide-react";
 import { StatCard } from "@/components/data/stat-card";
 import { formatMoney } from "@/features/orders/components/order-format";
 import type { TravelerEarnings } from "../earnings";
@@ -10,8 +10,8 @@ function countText(count: number): string {
 /**
  * Resumen del pago del viajero (`travelerRewardAmount`, nunca la comisión).
  * «Completado» sigue el momento en que el backend da por terminado su trabajo
- * (ver `earnings.ts`). No afirma que el pago se haya ejecutado: la API no expone
- * el estado del payout en `/assignments`.
+ * (ver `earnings.ts`). Si la API informa `payoutStatus`, los completados se
+ * separan en «Pendiente de pago» y «Pagado»; si no, no se afirma nada del pago.
  */
 export function EarningsSummary({
   earnings,
@@ -21,7 +21,7 @@ export function EarningsSummary({
   /** Quedan páginas sin cargar: las sumas son parciales. */
   hasMore: boolean;
 }) {
-  const { inProgress, completed, onHoldCount } = earnings;
+  const { inProgress, completed, awaitingPayout, paidOut, payoutKnown, onHoldCount } = earnings;
   const inProgressHint =
     onHoldCount > 0
       ? `${countText(inProgress.count)} · No incluye ${countText(onHoldCount)} con incidencia`
@@ -32,20 +32,39 @@ export function EarningsSummary({
       <h2 id="resumen-pagos" className="sr-only">
         Resumen de pagos
       </h2>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={payoutKnown ? "grid gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>
         <StatCard
           label="Pago por encargos en curso"
           value={formatMoney(inProgress.amount)}
           icon={Clock}
           hint={inProgressHint}
         />
-        <StatCard
-          label="Pago por encargos completados"
-          value={formatMoney(completed.amount)}
-          icon={CircleCheck}
-          tone="success"
-          hint={countText(completed.count)}
-        />
+        {payoutKnown ? (
+          <>
+            <StatCard
+              label="Pendiente de pago"
+              value={formatMoney(awaitingPayout.amount)}
+              icon={Hourglass}
+              tone="neutral"
+              hint={countText(awaitingPayout.count)}
+            />
+            <StatCard
+              label="Pagado"
+              value={formatMoney(paidOut.amount)}
+              icon={CircleCheck}
+              tone="success"
+              hint={countText(paidOut.count)}
+            />
+          </>
+        ) : (
+          <StatCard
+            label="Pago por encargos completados"
+            value={formatMoney(completed.amount)}
+            icon={CircleCheck}
+            tone="success"
+            hint={countText(completed.count)}
+          />
+        )}
       </div>
       {hasMore && (
         <p className="caption text-muted-foreground">

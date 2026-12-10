@@ -49,6 +49,7 @@ import {
   useMyAssignments,
   useSetReceivingAddress,
 } from "../hooks";
+import { formatShortDate } from "@/features/orders/components/order-format";
 import { EarningsSummary } from "./earnings-summary";
 import { sizeIcon, sizeLabel } from "./size-icon";
 import { TravelerStepper } from "./traveler-stepper";
@@ -281,12 +282,22 @@ export function EngagementCard({ assignment }: { assignment: Assignment }) {
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
             <h3 className="title-sm text-ink">{assignment.productName}</h3>
-            <p className="flex shrink-0 items-baseline gap-2">
-              <span className="caption text-body-text">Tu pago</span>
-              <span className="number-display text-ink">
-                ${assignment.travelerRewardAmount.toFixed(2)}
-              </span>
-            </p>
+            <div className="flex shrink-0 flex-col gap-0.5 sm:items-end">
+              <p className="flex items-baseline gap-2">
+                <span className="caption text-body-text">Tu pago</span>
+                <span className="number-display text-ink">
+                  ${assignment.travelerRewardAmount.toFixed(2)}
+                </span>
+              </p>
+              {assignment.payoutStatus === "PAID_OUT" && (
+                <span className="caption font-medium text-semantic-up">
+                  {assignment.payoutAt ? `Pagado el ${formatShortDate(assignment.payoutAt)}` : "Pagado"}
+                </span>
+              )}
+              {assignment.payoutStatus === "DUE" && (
+                <span className="caption text-body-text">Pendiente de pago</span>
+              )}
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 caption text-body-text">
             <OrderStatusBadge
@@ -299,7 +310,7 @@ export function EngagementCard({ assignment }: { assignment: Assignment }) {
             {size && <span>Tamaño {size.toLowerCase()}</span>}
             {assignment.servicePaid && (
               <span className="inline-flex items-center gap-1 font-medium text-semantic-up">
-                <CircleCheck aria-hidden className="size-3.5" /> Pedido pagado
+                <CircleCheck aria-hidden className="size-3.5" /> Pago del comprador confirmado
               </span>
             )}
           </div>

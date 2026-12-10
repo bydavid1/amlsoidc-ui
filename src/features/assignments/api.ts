@@ -21,6 +21,13 @@ export const assignmentSchema = z.object({
   fulfillmentStatus: z.string().nullable(),
   receivingAddressLine: z.string().nullable(),
   servicePaid: z.boolean(),
+  /**
+   * Pago al viajero (2026-12-10). Opcional para tolerar una API anterior: si
+   * falta, la UI no afirma nada sobre el pago. `null` en asignaciones no
+   * vigentes o sin cobro.
+   */
+  payoutStatus: z.enum(["NOT_DUE", "DUE", "PAID_OUT"]).nullable().optional(),
+  payoutAt: z.string().nullable().optional(),
 });
 export type Assignment = z.infer<typeof assignmentSchema>;
 
