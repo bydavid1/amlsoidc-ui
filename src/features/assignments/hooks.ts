@@ -1,15 +1,52 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/api/types";
-import { assignmentsApi } from "./api";
+import { ApiError, type CursorPage } from "@/lib/api/types";
+import { type Assignment, assignmentsApi } from "./api";
 
+/**
+ * Tamaño de página de `GET /assignments`. Se mantiene en 50 (el tope que tenía la
+ * consulta sin paginar) para que los conteos derivados de la primera página
+ * (viajes, diálogo de cancelación, aviso de KYC) no cambien.
+ */
+const MY_ASSIGNMENTS_PAGE_SIZE = 50;
+
+/** Une las páginas cargadas; descarta repetidos si una página se desplazó entre peticiones. */
+function flattenAssignmentPages(data: InfiniteData<CursorPage<Assignment>, string | null>): Assignment[] {
+  const seen = new Set<string>();
+  const items: Assignment[] = [];
+  for (const page of data.pages) {
+    for (const item of page.items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      items.push(item);
+    }
+  }
+  return items;
+}
+
+/**
+ * Encargos reclamados por el viajero, paginados por cursor (R-06). `data` es la
+ * lista de las páginas cargadas; `hasNextPage` indica que hay más en la API y
+ * los conteos derivados son parciales. La clave cuelga de `["assignments"]`,
+ * así que las invalidaciones existentes la refrescan (todas las páginas).
+ */
 export function useMyAssignments() {
-  return useQuery({
-    queryKey: ["assignments", "mine"],
-    queryFn: assignmentsApi.listMine,
+  return useInfiniteQuery({
+    queryKey: ["assignments", "mine", "pages"],
+    queryFn: ({ pageParam }) =>
+      assignmentsApi.listMine({ limit: MY_ASSIGNMENTS_PAGE_SIZE, cursor: pageParam ?? undefined }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    select: flattenAssignmentPages,
     refetchInterval: 30_000,
   });
 }

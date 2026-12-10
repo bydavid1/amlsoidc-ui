@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { RequireRole } from "@/components/layout/require-role";
 import { TravelerTabs } from "@/components/layout/traveler-tabs";
 import { Button } from "@/components/ui/button";
+import { KycClaimNotice } from "@/features/kyc/components/kyc-claim-notice";
 import { TripList } from "@/features/trips/components/trip-list";
 
 export const metadata: Metadata = { title: "Mis viajes" };
@@ -25,6 +26,7 @@ export default function TravelerSpacePage() {
             </Button>
           }
         />
+        <KycClaimNotice />
         <TripList />
       </PageContainer>
     </RequireRole>

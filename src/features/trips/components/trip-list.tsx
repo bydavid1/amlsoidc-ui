@@ -264,6 +264,7 @@ export function TripList() {
         onOpenChange={(open) => !open && setCancelTargetId(null)}
         pending={cancel.isPending}
         claimedCount={cancelTargetId ? (countByTrip.get(cancelTargetId) ?? 0) : 0}
+        claimedCountPartial={assignments.hasNextPage}
         onConfirm={() => {
           if (!cancelTargetId) return;
           cancel.mutate(cancelTargetId, { onSettled: () => setCancelTargetId(null) });

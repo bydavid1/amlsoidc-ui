@@ -30,26 +30,13 @@ import {
 import { useCities, useCorridors } from "@/features/geography/api";
 import { ApiError } from "@/lib/api/types";
 import { tripsApi } from "../api";
+import { arrivalDateError, arrivalDateToIso, minArrivalDate } from "../arrival-date";
 import { CreateTripFormValues, createTripFormSchema } from "../schemas";
 import { formatDay } from "./trip-format";
 import { TripRoute } from "./trip-route";
 
 const NO_CITY = "__none__";
 const DATE_INPUT = /^\d{4}-\d{2}-\d{2}$/;
-
-function toDateInputValue(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function dateFromToday(days: number): string {
-  const date = new Date();
-  date.setHours(0, 0, 0, 0);
-  date.setDate(date.getDate() + days);
-  return toDateInputValue(date);
-}
 
 function SummaryItem({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -107,7 +94,8 @@ export function CreateTripForm() {
       ? cities.data?.find((city) => city.id === destinationCityId)?.name
       : undefined;
 
-  const minArrivalDate = dateFromToday(1);
+  // primera fecha que acepta la API (en UTC−6, desde las 18:00 es pasado mañana)
+  const minArrival = minArrivalDate();
 
   async function onSubmit(values: CreateTripFormValues) {
     const [originCountryId, destCountryId] = values.corridorKey.split("|");
@@ -119,7 +107,7 @@ export function CreateTripForm() {
           values.destinationCityId && values.destinationCityId !== NO_CITY
             ? values.destinationCityId
             : undefined,
-        arrivalDate: new Date(values.arrivalDate).toISOString(),
+        arrivalDate: arrivalDateToIso(values.arrivalDate),
       });
       await tripsApi.publish(trip.id);
       toast.success("Viaje publicado. Consulta los encargos compatibles desde el viaje.");
@@ -138,10 +126,20 @@ export function CreateTripForm() {
             form.setError("corridorKey", { message: "Ruta no habilitada." });
             return;
           case "TRIP_ARRIVAL_IN_PAST":
-            form.setError("arrivalDate", { message: "La fecha debe ser futura." });
+            form.setError("arrivalDate", {
+              message: arrivalDateError(values.arrivalDate) ?? "La fecha de llegada debe ser posterior a hoy.",
+            });
             return;
           case "VALIDATION_ERROR":
             for (const d of error.validationDetails) {
+              // el DTO repite la regla de fecha con @MinDate y un mensaje en inglés
+              if (d.field === "arrivalDate") {
+                form.setError("arrivalDate", {
+                  message:
+                    arrivalDateError(values.arrivalDate) ?? "La fecha de llegada debe ser posterior a hoy.",
+                });
+                continue;
+              }
               form.setError(d.field as keyof CreateTripFormValues, {
                 message: d.errors.join(". "),
               });
@@ -270,7 +268,7 @@ export function CreateTripForm() {
                 <FormItem>
                   <FormLabel>Fecha de llegada</FormLabel>
                   <FormControl>
-                    <Input type="date" min={minArrivalDate} {...field} />
+                    <Input type="date" min={minArrival} {...field} />
                   </FormControl>
                   <FormDescription>Define qué encargos son compatibles con el viaje.</FormDescription>
                   <FormMessage />

@@ -16,13 +16,15 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { AvailableOrders } from "@/features/assignments/components/available-orders";
 import { EngagementCard } from "@/features/assignments/components/assignment-board";
+import { loadedCountLabel } from "@/features/assignments/earnings";
 import { useMyAssignments } from "@/features/assignments/hooks";
+import { KycClaimNotice } from "@/features/kyc/components/kyc-claim-notice";
 import { CloseTripDialog } from "@/features/trips/components/trip-action-dialogs";
 import { TripSummary } from "@/features/trips/components/trip-summary";
 import { useCloseTrip, useTrip } from "@/features/trips/hooks";
 import { ApiError } from "@/lib/api/types";
 
-function SectionTitle({ id, title, count }: { id: string; title: string; count?: number }) {
+function SectionTitle({ id, title, count }: { id: string; title: string; count?: string }) {
   return (
     <h2 id={id} className="flex items-center gap-2 title-md text-ink">
       {title}
@@ -91,6 +93,8 @@ export default function TripOrdersHubPage() {
           <>
             <TripSummary trip={trip.data} />
 
+            {status === "OPEN" && <KycClaimNotice />}
+
             {status === "CLOSED" && (
               <Alert variant="neutral">
                 <Lock aria-hidden />
@@ -121,7 +125,11 @@ export default function TripOrdersHubPage() {
               <SectionTitle
                 id="encargos-reclamados"
                 title="Encargos reclamados"
-                count={assignments.isSuccess ? claimed.length : undefined}
+                count={
+                  assignments.isSuccess
+                    ? loadedCountLabel(claimed.length, assignments.hasNextPage)
+                    : undefined
+                }
               />
               {assignments.isLoading ? (
                 <ListSkeleton rows={1} />
@@ -151,6 +159,18 @@ export default function TripOrdersHubPage() {
                   {claimed.map((a) => (
                     <EngagementCard key={a.id} assignment={a} />
                   ))}
+                </div>
+              )}
+              {/* la lista de encargos del viajero pagina: los de este viaje pueden estar en páginas siguientes */}
+              {assignments.isSuccess && assignments.hasNextPage && (
+                <div className="flex justify-center">
+                  <Button
+                    variant="outline"
+                    disabled={assignments.isFetchingNextPage}
+                    onClick={() => void assignments.fetchNextPage()}
+                  >
+                    {assignments.isFetchingNextPage ? "Cargando…" : "Cargar más"}
+                  </Button>
                 </div>
               )}
             </section>

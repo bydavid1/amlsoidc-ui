@@ -7,29 +7,15 @@ import { toast } from "sonner";
 import { IconTile } from "@/components/feedback/icon-tile";
 import { Button } from "@/components/ui/button";
 import { UploadedFile, useUploadFile } from "@/features/uploads/api";
+import {
+  UPLOAD_ACCEPT,
+  UPLOAD_ACCEPTED_FORMATS_TEXT,
+  formatFileSize,
+  uploadErrorMessage,
+  validateUploadFile,
+} from "@/features/uploads/limits";
 import { ApiError } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
-
-/** Códigos de `POST /uploads` → mensaje. */
-const UPLOAD_ERROR_MESSAGES: Record<string, string> = {
-  FILE_TOO_LARGE: "El archivo supera el tamaño máximo permitido.",
-  UNSUPPORTED_FILE_TYPE: "Formato no admitido. Usa JPEG, PNG o WEBP.",
-  FILE_REQUIRED: "Selecciona un archivo.",
-};
-
-const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-
-/**
- * Solo informativo: el límite lo aplica la API (`UPLOADS_MAX_FILE_SIZE_BYTES`,
- * 10 000 000 bytes por defecto) y responde `FILE_TOO_LARGE`.
- */
-const ACCEPTED_FORMATS = "JPEG, PNG o WEBP · Máx. 10 MB";
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function formatMime(mimeType: string): string {
   return mimeType.replace(/^image\//, "").toUpperCase();
@@ -67,8 +53,10 @@ export function DocumentUploadField({
 
   function handleFile(file: File | undefined) {
     if (!file) return;
-    if (!ALLOWED_MIME_TYPES.has(file.type)) {
-      toast.error(UPLOAD_ERROR_MESSAGES.UNSUPPORTED_FILE_TYPE);
+    // formato y tamaño se comprueban antes de subir; la API los vuelve a validar
+    const invalid = validateUploadFile(file);
+    if (invalid) {
+      toast.error(uploadErrorMessage({ code: invalid }, file.size));
       return;
     }
     upload.mutate(file, {
@@ -78,8 +66,9 @@ export function DocumentUploadField({
       },
       onError: (error) =>
         toast.error(
-          (error instanceof ApiError && UPLOAD_ERROR_MESSAGES[error.code]) ||
-            "No se pudo subir el archivo. Inténtalo de nuevo.",
+          error instanceof ApiError
+            ? uploadErrorMessage(error, file.size)
+            : uploadErrorMessage({}),
         ),
     });
   }
@@ -94,7 +83,7 @@ export function DocumentUploadField({
       <input
         ref={inputRef}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept={UPLOAD_ACCEPT}
         capture={capture}
         tabIndex={-1}
         aria-hidden
@@ -126,7 +115,7 @@ export function DocumentUploadField({
               Archivo cargado
             </p>
             <p className="caption text-body-text">
-              {formatMime(value.mimeType)} · {formatBytes(value.sizeBytes)}
+              {formatMime(value.mimeType)} · {formatFileSize(value.sizeBytes)}
             </p>
           </div>
           <Button
@@ -174,7 +163,7 @@ export function DocumentUploadField({
               {upload.isPending ? "Subiendo…" : "Seleccionar archivo"}
             </span>
             <span id={formatsId} className="block caption text-body-text">
-              {ACCEPTED_FORMATS}
+              {UPLOAD_ACCEPTED_FORMATS_TEXT}
             </span>
           </span>
         </button>

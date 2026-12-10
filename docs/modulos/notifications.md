@@ -14,20 +14,22 @@ Ficheros: `src/features/notifications/api.ts`,
 
 | Método | Ruta | Nota |
 |--------|------|------|
-| GET | `/notifications?limit=50&unreadOnly=` | Cursor real (`meta.nextCursor`) desde el 2026-12-10; la UI pide solo la primera página |
+| GET | `/notifications?limit=50&cursor=` | Cursor real (`meta.nextCursor`). La UI pagina con `useInfiniteQuery` y «Cargar más» desde el 2026-12-10 (fase 2). `unreadOnly=true` solo se envía si se pide |
 | POST | `/notifications/:id/read` | El backend filtra por `userId`: imposible marcar la de otro |
 
 ## Hooks
 
 | Hook | Qué hace |
 |------|----------|
-| `useNotifications()` | Lista, `refetchInterval: 30s` |
-| `useUnreadCount()` | Deriva el conteo de la misma consulta: **no hace una petición extra** |
+| `useNotifications()` | `useInfiniteQuery` (páginas de 50, clave `["notifications", "mine", "pages"]`), `data` = lista aplanada sin repetidos, `refetchInterval: 30s` (refresca todas las páginas cargadas) |
+| `useUnreadCount()` | Deriva el conteo de la misma consulta (páginas cargadas): **no hace una petición extra**. Misma firma (`number`) que usa la campana de `app-shell.tsx` |
 | `useMarkNotificationRead()` | Invalida en `onSettled` (tanto en éxito como en error) |
 
 `useUnreadCount` deriva del caché de `useNotifications` en lugar de consultar un
 endpoint de conteo. Es la decisión correcta: una consulta menos y el número
-siempre coherente con la lista.
+siempre coherente con la lista. La página se mantiene en 50 para que la campana
+cuente lo mismo que antes de paginar; si el usuario carga más páginas, el conteo
+las incluye.
 
 ## `describeNotification`
 
@@ -58,14 +60,15 @@ La bandeja (`/notificaciones`) cubre los cuatro estados: `ListSkeleton`,
 viajes según el rol), `ErrorState` con **Reintentar**, y lista en `ListCard`
 (2026-12-10): icono lucide por tipo y por estado destino, no leídas con punto
 azul y texto en negrita, fecha relativa la última semana y corta después, y
-aviso «Últimas 50 notificaciones» cuando se llega al límite. Pulsar una fila
-sigue marcándola como leída y navegando a su destino.
+botón «Cargar más» mientras haya páginas (sustituye al aviso «Últimas 50
+notificaciones»). La cabecera indica «N sin leer», o «N+ sin leer» si quedan
+páginas. Pulsar una fila sigue marcándola como leída y navegando a su destino.
 
 ## Deuda y riesgos
 
 | Id | Sev | Qué |
 |----|-----|-----|
-| R-06 | P1 | Solo las 50 más recientes. El backend ya pagina (2026-12-10); falta "cargar más" en la UI |
+| R-06 | — | Resuelto en la UI el 2026-12-10: «Cargar más» con `useInfiniteQuery`. La campana cuenta las no leídas de lo cargado (primeras 50) |
 
 **Además, no cubierto por un id:**
 
@@ -74,7 +77,8 @@ sigue marcándola como leída y navegando a su destino.
   compra. Es una limitación del backend.
 - **Nadie entrega las notificaciones.** Se persisten y se leen en la app: no hay
   correo ni push. Si el usuario no abre la aplicación, no se entera de nada.
-- No hay "marcar todas como leídas".
+- No hay "marcar todas como leídas": falta un endpoint (`POST /notifications/read-all`);
+  hacerlo en el cliente serían N peticiones.
 - No hay agrupación ni deduplicación: cinco transiciones seguidas son cinco
   entradas.
 - El `payload` es `Record<string, unknown>` y se comprueba con `typeof` campo a
@@ -87,8 +91,10 @@ sigue marcándola como leída y navegando a su destino.
 
 ## Pendientes
 
-- [ ] Paginación con `useInfiniteQuery` (→ R-06; la API ya la soporta). Ojo:
-      `useUnreadCount` deriva de la misma consulta y tendría que sumar las páginas
+- [x] *2026-12-10* Paginación con `useInfiniteQuery` (→ R-06); `useUnreadCount`
+      suma las páginas cargadas
+- [ ] Conteo exacto de no leídas en la campana *(requiere un endpoint de conteo,
+      p. ej. `GET /notifications/unread-count`)*
 - [x] *2026-12-10* Retirar el país de destino cableado de `IN_TRANSIT`
 - [ ] "Marcar todas como leídas"
 - [ ] Agrupar notificaciones del mismo pedido

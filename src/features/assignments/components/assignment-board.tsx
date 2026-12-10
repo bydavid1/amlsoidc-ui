@@ -32,9 +32,15 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { Assignment, TravelerNextAction, travelerNextAction } from "../api";
+import {
+  groupAssignmentsByWorkState,
+  loadedCountLabel,
+  summarizeTravelerEarnings,
+} from "../earnings";
 import {
   useConfirmDirectDelivery,
   useConfirmPurchase,
@@ -43,6 +49,7 @@ import {
   useMyAssignments,
   useSetReceivingAddress,
 } from "../hooks";
+import { EarningsSummary } from "./earnings-summary";
 import { sizeIcon, sizeLabel } from "./size-icon";
 import { TravelerStepper } from "./traveler-stepper";
 import { travelerProgress } from "./traveler-steps";
@@ -333,6 +340,37 @@ export function EngagementCard({ assignment }: { assignment: Assignment }) {
   );
 }
 
+function TabCount({ label }: { label: string }) {
+  return <span className="number-display text-xs text-body-text">{label}</span>;
+}
+
+function HistoryStatus({ assignment }: { assignment: Assignment }) {
+  // asignación aún aceptada sobre un pedido cancelado o expirado: manda el estado del pedido
+  if (assignment.status === "ACCEPTED") {
+    return <OrderStatusBadge status={assignment.orderStatus} />;
+  }
+  return (
+    <span
+      className={cn(
+        "inline-flex h-7 items-center rounded-full bg-surface-strong px-3 text-xs font-medium",
+        assignment.status === "CANCELLED" ? "text-semantic-down" : "text-body-text",
+      )}
+    >
+      {ASSIGNMENT_STATUS_LABEL[assignment.status]}
+    </span>
+  );
+}
+
+function EngagementList({ assignments }: { assignments: Assignment[] }) {
+  return (
+    <div className="space-y-4">
+      {assignments.map((a) => (
+        <EngagementCard key={a.id} assignment={a} />
+      ))}
+    </div>
+  );
+}
+
 export function AssignmentBoard() {
   const query = useMyAssignments();
 
@@ -350,8 +388,7 @@ export function AssignmentBoard() {
   }
 
   const assignments = query.data ?? [];
-  const active = assignments.filter((a) => a.status === "ACCEPTED");
-  const history = assignments.filter((a) => a.status !== "ACCEPTED");
+  const hasMore = query.hasNextPage;
 
   if (assignments.length === 0) {
     return (
@@ -370,58 +407,87 @@ export function AssignmentBoard() {
     );
   }
 
+  const groups = groupAssignmentsByWorkState(assignments);
+  const earnings = summarizeTravelerEarnings(assignments);
+
   return (
     <div className="space-y-8">
-      <section aria-labelledby="encargos-activos" className="space-y-4">
-        <h2 id="encargos-activos" className="flex items-center gap-2 title-md text-ink">
-          Encargos activos
-          <span className="caption rounded-full bg-surface-strong px-2.5 py-0.5 font-medium text-body-text">
-            {active.length}
-          </span>
-        </h2>
-        {active.length === 0 ? (
-          <EmptyState
-            compact
-            className="rounded-[24px] border border-dashed border-hairline"
-            illustration={<PackageIllustration />}
-            title="Sin encargos activos"
-            description="Reclama encargos desde un viaje publicado."
-          />
-        ) : (
-          <div className="space-y-4">
-            {active.map((a) => (
-              <EngagementCard key={a.id} assignment={a} />
-            ))}
-          </div>
-        )}
-      </section>
+      <EarningsSummary earnings={earnings} hasMore={hasMore} />
 
-      {history.length > 0 && (
-        <section aria-labelledby="encargos-historial" className="space-y-4">
-          <h2 id="encargos-historial" className="title-md text-ink">
-            Historial
-          </h2>
-          <ListCard>
-            {history.map((a) => (
-              <ListRow
-                key={a.id}
-                leading={<IconTile icon={sizeIcon(a.sizeCategory)} tone="neutral" />}
-                title={a.productName}
-                meta={sizeLabel(a.sizeCategory)}
-                trailing={
-                  <span
-                    className={cn(
-                      "inline-flex h-7 items-center rounded-full bg-surface-strong px-3 text-xs font-medium",
-                      a.status === "CANCELLED" ? "text-semantic-down" : "text-body-text",
-                    )}
-                  >
-                    {ASSIGNMENT_STATUS_LABEL[a.status]}
-                  </span>
-                }
-              />
-            ))}
-          </ListCard>
-        </section>
+      <Tabs defaultValue="active">
+        <TabsList aria-label="Encargos por estado">
+          <TabsTrigger value="active">
+            En curso <TabCount label={loadedCountLabel(groups.active.length, hasMore)} />
+          </TabsTrigger>
+          <TabsTrigger value="completed">
+            Completados <TabCount label={loadedCountLabel(groups.completed.length, hasMore)} />
+          </TabsTrigger>
+          <TabsTrigger value="closed">
+            Cancelados <TabCount label={loadedCountLabel(groups.closed.length, hasMore)} />
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="active">
+          {groups.active.length === 0 ? (
+            <EmptyState
+              compact
+              className="rounded-[24px] border border-dashed border-hairline"
+              illustration={<PackageIllustration />}
+              title="Sin encargos en curso"
+              description="Reclama encargos desde un viaje publicado."
+            />
+          ) : (
+            <EngagementList assignments={groups.active} />
+          )}
+        </TabsContent>
+
+        <TabsContent value="completed">
+          {groups.completed.length === 0 ? (
+            <EmptyState
+              compact
+              className="rounded-[24px] border border-dashed border-hairline"
+              illustration={<PackageIllustration />}
+              title="Sin encargos completados"
+            />
+          ) : (
+            <EngagementList assignments={groups.completed} />
+          )}
+        </TabsContent>
+
+        <TabsContent value="closed">
+          {groups.closed.length === 0 ? (
+            <EmptyState
+              compact
+              className="rounded-[24px] border border-dashed border-hairline"
+              illustration={<PackageIllustration />}
+              title="Sin encargos cancelados"
+            />
+          ) : (
+            <ListCard>
+              {groups.closed.map((a) => (
+                <ListRow
+                  key={a.id}
+                  leading={<IconTile icon={sizeIcon(a.sizeCategory)} tone="neutral" />}
+                  title={a.productName}
+                  meta={sizeLabel(a.sizeCategory)}
+                  trailing={<HistoryStatus assignment={a} />}
+                />
+              ))}
+            </ListCard>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      {hasMore && (
+        <div className="flex justify-center">
+          <Button
+            variant="outline"
+            disabled={query.isFetchingNextPage}
+            onClick={() => void query.fetchNextPage()}
+          >
+            {query.isFetchingNextPage ? "Cargando…" : "Cargar más"}
+          </Button>
+        </div>
       )}
     </div>
   );

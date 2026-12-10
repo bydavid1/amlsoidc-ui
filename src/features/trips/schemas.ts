@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { arrivalDateError } from "./arrival-date";
 
 /** Contrato de TripResponseDto / TripListRow del backend. */
 export const tripSchema = z.object({
@@ -16,16 +17,18 @@ export const tripListRowSchema = tripSchema.extend({
 });
 export type TripListRow = z.infer<typeof tripListRowSchema>;
 
-/** Formulario de creación — mismas reglas que CreateTripDto del backend. */
+/**
+ * Formulario de creación — mismas reglas que el backend. La fecha de llegada
+ * replica `Trip.create`: su medianoche UTC debe ser posterior al instante
+ * actual (ver `arrival-date.ts`).
+ */
 export const createTripFormSchema = z.object({
   corridorKey: z.string().min(1, "Selecciona el país de origen"),
   destinationCityId: z.string().optional(),
-  arrivalDate: z
-    .string()
-    .min(1, "Indica la fecha de llegada")
-    .refine((value) => new Date(value).getTime() > Date.now(), {
-      message: "La fecha de llegada debe ser futura",
-    }),
+  arrivalDate: z.string().superRefine((value, ctx) => {
+    const message = arrivalDateError(value);
+    if (message) ctx.addIssue({ code: "custom", message });
+  }),
 });
 export type CreateTripFormValues = z.infer<typeof createTripFormSchema>;
 

@@ -52,7 +52,12 @@ export function CancelTripDialog({
   onConfirm,
   pending,
   claimedCount,
-}: DialogProps & { claimedCount: number }) {
+  claimedCountPartial = false,
+}: DialogProps & {
+  claimedCount: number;
+  /** El conteo sale de las páginas cargadas de `/assignments` y quedan más: se muestra como mínimo. */
+  claimedCountPartial?: boolean;
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -65,7 +70,11 @@ export function CancelTripDialog({
         </DialogHeader>
         {claimedCount > 0 && (
           <p className="body-sm text-ink">
-            Encargos reclamados: <span className="font-semibold">{claimedCount}</span>
+            Encargos reclamados:{" "}
+            <span className="font-semibold">
+              {claimedCount}
+              {claimedCountPartial && "+"}
+            </span>
           </p>
         )}
         <DialogFooter>

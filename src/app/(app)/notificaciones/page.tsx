@@ -39,9 +39,6 @@ import {
 import { notificationOrderState } from "@/features/notifications/describe";
 import { cn } from "@/lib/utils";
 
-/** Límite de la consulta (`notificationsApi.list`): la bandeja muestra solo la primera página. */
-const PAGE_LIMIT = 50;
-
 /** Icono por estado destino de `ORDER_STATUS_CHANGED`. */
 const STATE_ICONS: Record<string, LucideIcon> = {
   ASSIGNED: UserCheck,
@@ -126,7 +123,9 @@ export default function NotificationsPage() {
   const router = useRouter();
   const { hasRole } = useAuth();
 
+  // cuenta lo cargado; con más páginas en la API se marca como mínimo («12+ sin leer»)
   const unreadCount = query.data?.filter((n) => n.readAt === null).length ?? 0;
+  const unreadLabel = `${unreadCount}${query.hasNextPage ? "+" : ""} sin leer`;
 
   const emptyAction = hasRole("BUYER") ? (
     <Button asChild variant="outline">
@@ -142,7 +141,7 @@ export default function NotificationsPage() {
     <PageContainer size="narrow">
       <PageHeader
         title="Notificaciones"
-        description={unreadCount > 0 ? `${unreadCount} sin leer` : undefined}
+        description={unreadCount > 0 ? unreadLabel : undefined}
       />
 
       {query.isLoading && <ListSkeleton rows={4} />}
@@ -164,7 +163,7 @@ export default function NotificationsPage() {
       )}
 
       {query.isSuccess && query.data.length > 0 && (
-        <div className="space-y-3">
+        <div className="space-y-4">
           <ListCard>
             {query.data.map((n) => (
               <NotificationRow
@@ -177,10 +176,16 @@ export default function NotificationsPage() {
               />
             ))}
           </ListCard>
-          {query.data.length >= PAGE_LIMIT && (
-            <p className="caption text-center text-muted-foreground">
-              Últimas {PAGE_LIMIT} notificaciones.
-            </p>
+          {query.hasNextPage && (
+            <div className="flex justify-center">
+              <Button
+                variant="outline"
+                disabled={query.isFetchingNextPage}
+                onClick={() => void query.fetchNextPage()}
+              >
+                {query.isFetchingNextPage ? "Cargando…" : "Cargar más"}
+              </Button>
+            </div>
           )}
         </div>
       )}

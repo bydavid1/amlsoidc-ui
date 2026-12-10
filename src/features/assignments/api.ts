@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { apiGet, apiPost } from "@/lib/api/client";
+import { apiGet, apiGetWithMeta, apiPost } from "@/lib/api/client";
+import { CursorPage } from "@/lib/api/types";
 import { sizeCategorySchema } from "@/features/orders/schemas";
 
 /** Contrato de AssignmentListItemDto: incluye el contexto del pedido. */
@@ -38,10 +39,13 @@ export const availableOrderSchema = z.object({
 export type AvailableOrder = z.infer<typeof availableOrderSchema>;
 
 export const assignmentsApi = {
-  async listMine(): Promise<Assignment[]> {
-    return z
-      .array(assignmentSchema)
-      .parse(await apiGet<Assignment[]>("/assignments", { limit: 50 }));
+  /** Encargos reclamados por el viajero, más recientes primero; pagina con `meta.nextCursor` (R-06). */
+  async listMine(params: { limit: number; cursor?: string }): Promise<CursorPage<Assignment>> {
+    const { data, meta } = await apiGetWithMeta<Assignment[]>("/assignments", params);
+    return {
+      items: z.array(assignmentSchema).parse(data),
+      nextCursor: meta.nextCursor ?? null,
+    };
   },
   /** Encargos disponibles compatibles con MI viaje (modelo discovery+claim). */
   async listAvailableOrders(tripId: string): Promise<AvailableOrder[]> {
