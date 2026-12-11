@@ -48,18 +48,58 @@ npx tsc --noEmit && npm run lint && npm test
 
 ## 3. Despliegue
 
-**No hay Dockerfile ni configuración de despliegue en este repo.** Opciones:
+Desde el 2026-12-11 el repo tiene un `Dockerfile` y `next.config.ts` genera la
+salida `standalone` (`output: "standalone"`, sin efecto en `next dev`).
+
+### Imagen Docker
+
+Multi-stage sobre Node 22 Alpine: `deps` (`npm ci`) → `build` (`next build`)
+→ `runtime` (`.next/standalone` + `.next/static` + `public`, usuario `node`,
+`CMD ["node", "server.js"]`, healthcheck sobre `/`).
+
+| Parámetro | Cuándo | Valor |
+|-----------|--------|-------|
+| `NEXT_PUBLIC_API_URL` | Build arg | Por defecto `/api/v1`: ruta relativa, para UI y API bajo el mismo dominio detrás de un proxy |
+| `NEXT_PUBLIC_SUPPORT_WHATSAPP`, `NEXT_PUBLIC_HUB_ADDRESS` | Build arg | Opcionales; vacías por defecto |
+| `API_URL` | Ejecución | URL de la API desde el servidor de Next, p. ej. `http://api:3000/api/v1` en la red de Docker (R-40) |
+
+`.dockerignore` deja fuera `.env*` (salvo `.env.local.example`), `.next`,
+`node_modules`, `docs` y la configuración de agentes: un `.env.local` del
+equipo que construye nunca entra en la imagen.
+
+El build necesita salida a internet (Google Fonts). Durante el build la landing
+registra `[landing] GET /api/v1/corridors falló`: no hay API en ese momento, el
+error se captura y la página se regenera con datos a los 5 minutos
+(`revalidate: 300`).
+
+### Despliegue de demostración
+
+La imagen se usa desde el compose del backend,
+[`amlsoidc/deploy/demo/`](https://github.com/bydavid1/amlsoidc/blob/demo/deploy/demo/README.md),
+que construye la UI desde este repo (clonado junto al del backend) y la sirve
+detrás de Caddy en el mismo dominio que la API (`/api/*` → API, resto → UI).
+
+Verificado el 2026-12-11 en local, sin Docker, con la misma topología: build
+`standalone` con `NEXT_PUBLIC_API_URL=/api/v1`, `node server.js` y un proxy
+con las reglas del Caddyfile. Funcionaron la landing, el inicio de sesión, la
+restauración de sesión, `/comprar` y `/admin/operacion`.
+
+> En Windows con Git Bash, exportar `NEXT_PUBLIC_API_URL=/api/v1` antes de
+> `npm run build` la convierte en `C:/Program Files/Git/api/v1` y el cliente
+> falla con `Unsupported protocol C:`. Usar `MSYS_NO_PATHCONV=1` o PowerShell.
+> No afecta al build de Docker.
+
+### Otras opciones
 
 | Opción | Nota |
 |--------|------|
-| Plataforma gestionada de Next | Lo más directo; hay que fijar las variables `NEXT_PUBLIC_*` en tiempo de **build**, no de ejecución |
-| Contenedor propio | Requiere Dockerfile multi-stage. Ojo con las fuentes remotas en el build |
+| Plataforma gestionada de Next | Hay que fijar las variables `NEXT_PUBLIC_*` en tiempo de **build**, no de ejecución |
 | Export estático | **No es viable**: hay rutas dinámicas y todo el estado de sesión es de cliente, pero la landing es un Server Component con `fetch` |
 
 Recordatorio crítico: **las variables `NEXT_PUBLIC_*` se congelan en el build.**
 Cambiar la URL de la API exige un build nuevo, no un reinicio.
 
-`next.config.ts` está prácticamente vacío. Falta como mínimo:
+`next.config.ts` solo define la salida `standalone` y la caché de desarrollo. Falta como mínimo:
 
 - `images.remotePatterns` para las imágenes de productos que vienen de tiendas
   externas
