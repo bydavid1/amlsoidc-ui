@@ -70,7 +70,7 @@ Documentos bloqueados (`/admin/blocklist`), Productos recomendados
 | `/admin/blocklist` | Búsqueda por documento, bloqueo con motivo, desbloqueo; «Cargar más» en el listado | `RIESGO_LEGAL` | ✅ |
 | `/admin/usuarios` | Búsqueda por texto (con espera de 300 ms) o por documento (coincidencia exacta); «Cargar más» | `RIESGO_LEGAL` | ✅ |
 | `/admin/usuarios/[id]` | Ficha: suspender (motivo obligatorio), reactivar (motivo opcional), historial | `RIESGO_LEGAL` | ✅ |
-| `/admin/viajeros/[travelerProfileId]` | Perfil de riesgo y ajuste de límite con motivo | `RIESGO_LEGAL` (sin entrada en la barra lateral; `HIDDEN_SECTIONS` del layout) | ✅ |
+| `/admin/viajeros/[travelerProfileId]` | Perfil de riesgo y ajuste de límite con motivo | `RIESGO_LEGAL` (sin entrada en la barra lateral; registrada en `ADMIN_SECTIONS`) | ✅ |
 | `/admin/configuracion` | Cambio del flujo de cumplimiento activo | `ADMIN` | ✅ |
 | `/admin/curaduria` | Alta y retirada de productos (retirada con confirmación) | `ADMIN` | 🚧 |
 | `/admin/equipo` | Roles de equipo por usuario; «Cargar más» | `ADMIN` | ✅ |
@@ -254,8 +254,9 @@ activo. El mensaje al viajero está en `features/assignments/hooks.ts`.
 - `/admin/viajeros/[travelerProfileId]` no tiene entrada en la barra lateral; se
   llega desde la ficha de usuario y desde el expediente KYC. Hasta el 2026-12-10
   el layout la gateaba como `ADMIN` por omisión y un usuario `RIESGO_LEGAL` (el
-  rol que exige el backend) veía "acceso restringido"; corregido con
-  `HIDDEN_SECTIONS`.
+  rol que exige el backend) veía "acceso restringido". Hoy el rol de cada sección,
+  con o sin entrada en la barra lateral, vive en `ADMIN_SECTIONS`
+  (`features/admin/access.ts`, con pruebas).
 - Sin componente `pagination` en el design system; las colas usan `Table`
   (`components/ui/table.tsx`) y «Cargar más» (`components/load-more.tsx`).
 - Sin pruebas de componentes (sí de `csv`, `pagination`, `access`, `exports`,

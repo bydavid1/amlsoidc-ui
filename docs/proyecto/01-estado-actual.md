@@ -3,7 +3,7 @@
 **Este es el documento de verdad operativa del frontend.** Cuando `PLAN.md` diga
 otra cosa, manda esto (y el código).
 
-Fecha de la foto: **2026-12-10**. Leyenda:
+Fecha de la foto: **2026-12-11**. Leyenda:
 
 | Marca | Significado |
 |-------|-------------|
@@ -39,7 +39,7 @@ Fecha de la foto: **2026-12-10**. Leyenda:
 | R-38 | Vitest con pruebas unitarias, scripts `test` y `typecheck`, y CI |
 | R-47 | Contraseña de 8 a 128 caracteres en registro y login (antes 72) |
 | R-21 | Documentado: rotación condicional del refresh; la UI nunca reenvía un token consumido (relee dentro del lock) |
-| R-06/R-45 | El backend pagina todos los listados; la UI sigue mostrando solo la primera página fuera de `/orders` y `/trips` (deuda de UI) |
+| R-06/R-45 | El backend pagina todos los listados y la UI carga más páginas en todos (ver la sección de experiencia de producto) |
 | R-50 | El parámetro `next` de `/login` y `/onboarding` solo acepta rutas internas (`lib/safe-redirect.ts`) |
 | — | Fechas de día (`arrivalDate`, `neededBy`) formateadas en UTC con `formatDay` (`lib/dates.ts`): antes mostraban el día anterior en zonas UTC−n |
 
@@ -62,6 +62,19 @@ Medidas y reglas en [`06-design-system.md`](06-design-system.md) §6–§7.
 | Páginas de sistema | `not-found.tsx` y `error.tsx` propios |
 | Consultas | Registrar compra, guía y despacho en `/admin` invalidan `["admin","orders"]` (lista, filtros y detalle) y el resumen |
 
+### Experiencia de producto (2026-12-10)
+
+Funciones nuevas por usuario. Decisiones y porqué en
+[`08-decisiones-de-producto.md`](08-decisiones-de-producto.md).
+
+| Usuario | Cambio |
+|---------|--------|
+| Comprador | Tamaño obligatorio con el total estimado de cada opción (PD-01); «Siguiente paso» en el detalle (PD-04); «Repetir pedido» (PD-03); estados de reembolso (PD-05) |
+| Viajero | Resumen de pagos con «Pendiente de pago» y «Pagado», y estado del pago por encargo (PD-07, PD-19); aviso de verificación antes del primer reclamo (PD-06); orden de los disponibles (PD-08); paginación de «Mis encargos» y de notificaciones |
+| Cuenta | Onboarding con uno o los dos perfiles (PD-09); errores de validación del perfil por campo (PD-20); verificación de identidad en `/cuenta` |
+| Operación | Todas las colas paginadas (PD-10); confirmación en acciones de dinero (PD-11); bloque «Pendientes» (PD-12); exportación CSV (PD-13); copiar identificadores (PD-14); compra solo con el pago del comprador (PD-18) |
+| Todos | Las pantallas de error de carga muestran la referencia de la petición (PD-21) |
+
 ---
 
 ## Mapa de rutas
@@ -83,17 +96,17 @@ Medidas y reglas en [`06-design-system.md`](06-design-system.md) §6–§7.
 
 | Ruta | Estado | Nota |
 |------|--------|------|
-| `/onboarding` | ✅ | Dos pasos: completar perfil (nombre + teléfono) y activar perfiles |
+| `/onboarding` | ✅ | Dos pasos: completar perfil (nombre + teléfono) y seleccionar uno o los dos perfiles; los activos aparecen marcados. Vuelve a `next` |
 | `/comprar` | ✅ | Lista de pedidos con filtro por estado (incluye `EXPIRED`) y paginación infinita real |
-| `/comprar/nuevo` | ⚠️ | Formulario en 3 pasos con resolución de producto por URL, cotización en vivo y catálogo recomendado. **Envía siempre tamaño `MEDIUM`**: no hay selector y no toma el tamaño del producto recomendado |
-| `/comprar/[orderId]` | ✅ | Detalle con stepper, timeline, viajero (sin contacto ni dirección), pago y acciones |
+| `/comprar/nuevo` | ✅ | Formulario en 3 pasos con resolución de producto por URL, catálogo recomendado y tamaño obligatorio: tres tarjetas con el total estimado de cada tamaño. Precarga los datos de «Repetir pedido» con aviso de verificar el precio |
+| `/comprar/[orderId]` | ✅ | Detalle con «Siguiente paso» (acción y texto por estado y flujo), resumen en tres líneas, stepper, timeline, viajero (sin contacto ni dirección), estado del pago o del reembolso y «Repetir pedido» en pedidos terminados |
 | `/comprar/[orderId]/pago-sandbox` | ✅ | Checkout simulado sobre `sandbox-confirm` autenticado (R-01) |
 | `/viajar` | ✅ | Lista de viajes con paginación infinita real y aviso de verificación de identidad antes del primer reclamo |
 | `/viajar/nuevo` | ✅ | Publicar viaje (corredor + ciudad + fecha). La fecha replica la regla de `Trip.create` (→ R-51) |
 | `/viajar/[tripId]/encargos` | ✅ | Descubrimiento y reclamo de encargos del viaje, con orden (recientes, mayor pago, fecha límite) y aviso de verificación. La API devuelve como máximo 50 |
 | `/viajar/encargos` | ✅ | «Mis encargos»: resumen de pagos (en curso / pendiente de pago / pagado, con `payoutStatus`), estado del pago en cada fila, pestañas En curso, Completados y Cancelados, y «Cargar más» (`meta.nextCursor`) |
-| `/verificacion` | ✅ | KYC del viajero: estado del expediente, envío, reenvío tras `RETRY_REQUESTED` y nueva verificación tras `REJECTED` |
-| `/cuenta` | ⚠️ | Perfil editable y cierre de sesión (accesible en móvil). No muestra el estado del expediente KYC |
+| `/verificacion` | ✅ | KYC del viajero: estado del expediente, envío, reenvío tras `RETRY_REQUESTED` y nueva verificación tras `REJECTED`. Exige el perfil de viajero (`RequireRole`) |
+| `/cuenta` | ✅ | Perfil editable con errores de validación por campo, verificación de identidad para viajeros y cierre de sesión (accesible en móvil) |
 | `/notificaciones` | ✅ | Bandeja con los cuatro estados y «Cargar más». La campana cuenta las no leídas de lo cargado (no hay endpoint de conteo) |
 
 ### Consola de operación (`(admin)`) — requiere un rol de equipo
@@ -103,20 +116,20 @@ Cada sección exige su rol (`ADMIN` accede a todo). Detalle en
 
 | Ruta | Rol | Estado | Nota |
 |------|-----|--------|------|
-| `/admin` | Cualquiera de equipo | ✅ | Resumen de pedidos y de moderación |
-| `/admin/operacion` | `OPS_AGENT` | ⚠️ | Cola de pedidos con acciones operativas. **Solo la primera página** (la API pagina, → R-06) |
-| `/admin/operacion/[orderId]` | `OPS_AGENT` | ✅ | Expediente con timeline |
-| `/admin/dinero` | `ADMIN` | ⚠️ | Pedidos con desglose completo y filtro por estado. Solo la primera página |
-| `/admin/payouts` | `ADMIN` | ⚠️ | Payouts y reembolsos, marcar ejecutados. Solo la primera página |
-| `/admin/disputas` | `SOPORTE_DISPUTAS` | ⚠️ | Cola y resolución. Sin evidencia ni resultado estructurado (limitación del backend) |
-| `/admin/kyc` | `RIESGO_LEGAL` | ⚠️ | Cola de expedientes (FIFO por envío). Solo la primera página |
+| `/admin` | Cualquiera de equipo | ✅ | Bloque «Pendientes» por rol (pagos, reembolsos, disputas, KYC, pedidos con acción) y métricas de pedidos y de moderación. Los conteos de colas muestran «50+» si hay más |
+| `/admin/operacion` | `OPS_AGENT` | ✅ | Cola de pedidos con acciones operativas y confirmación, «Cargar más», filtros sobre lo cargado y `?accion=pendiente`. Sin pago del comprador muestra «Pago del comprador pendiente». Sin búsqueda (la API no la ofrece) |
+| `/admin/operacion/[orderId]` | `OPS_AGENT` | ✅ | Expediente con timeline, acciones con confirmación y botones de copiar |
+| `/admin/dinero` | `ADMIN` | ✅ | Pedidos con desglose completo, filtro por estado, «Cargar más» y exportación CSV |
+| `/admin/payouts` | `ADMIN` | ✅ | Pagos al viajero (pendientes e historial) y reembolsos, con confirmación al marcar ejecutados, «Cargar más» y exportación CSV |
+| `/admin/disputas` | `SOPORTE_DISPUTAS` | ⚠️ | Abiertas y resueltas, con «Cargar más», y resolución. Sin evidencia ni resultado estructurado (limitación del backend) |
+| `/admin/kyc` | `RIESGO_LEGAL` | ✅ | Cola de expedientes (FIFO por envío) con «Cargar más» |
 | `/admin/kyc/[caseId]` | `RIESGO_LEGAL` | ✅ | Expediente, visor de artefactos y decisión con motivo |
 | `/admin/blocklist` | `RIESGO_LEGAL` | ✅ | Búsqueda por documento (cuerpo), bloqueo con motivo, desbloqueo |
 | `/admin/usuarios` | `RIESGO_LEGAL` | ✅ | Búsqueda por texto o por documento (cuerpo) |
 | `/admin/usuarios/[id]` | `RIESGO_LEGAL` | ✅ | Ficha: suspender con motivo obligatorio, reactivar, historial |
 | `/admin/viajeros/[travelerProfileId]` | `RIESGO_LEGAL` | ✅ | Perfil de riesgo y ajuste de límite con motivo. Sin entrada en la barra lateral |
 | `/admin/configuracion` | `ADMIN` | ✅ | Cambio del flujo de cumplimiento activo |
-| `/admin/curaduria` | `ADMIN` | 🚧 | Alta y desactivación de productos. **Sin edición, sin reactivación, sin ver inactivos** |
+| `/admin/curaduria` | `ADMIN` | 🚧 | Alta y retiro de productos, con confirmación al retirar. **Sin edición, sin reactivación, sin ver inactivos** |
 | `/admin/equipo` | `ADMIN` | ✅ | Roles de equipo |
 | **Dashboard de KPI** | — | ❌ | El backend tampoco lo tiene |
 | **Consulta de auditoría** | — | ❌ | El backend tampoco lo tiene |
@@ -171,6 +184,9 @@ Códigos con tratamiento explícito:
 | `PROFILE_INCOMPLETE`, `TRAVELER_PROFILE_REQUIRED`, `CORRIDOR_NOT_ENABLED`, `TRIP_ARRIVAL_IN_PAST` | Crear viaje |
 | `KYC_REQUIRED`, `TRAVELER_LIMIT_EXCEEDED`, `BLOCKED_DOCUMENT`, `TRAVELER_PROFILE_REQUIRED`, `TRIP_NOT_OPEN`, `ORDER_ALREADY_TAKEN`, `ORDER_NOT_COMPATIBLE` | Reclamo de encargo |
 | `PAYMENT_REQUIRED`, `RECEIVING_ADDRESS_MISSING` | Acciones del viajero sobre el encargo |
+| `PAYMENT_REQUIRED` | Registrar compra en `/admin` (R-52) |
+| `ORDER_NOT_PAYABLE` | Pago del pedido: avisa e invalida |
+| `VALIDATION_ERROR` | Perfil (`/cuenta`, onboarding): por campo |
 | `ALREADY_PAID`, `PAYMENT_NOT_STARTED` | Checkout y confirmación sandbox |
 | `ACTIVE_KYC_CASE_EXISTS`, `KYC_ARTIFACT_NOT_FOUND`, `KYC_ARTIFACTS_REQUIRED` | Envío de KYC |
 | `FILE_TOO_LARGE`, `UNSUPPORTED_FILE_TYPE`, `FILE_REQUIRED` | Subida de archivos |
@@ -183,12 +199,16 @@ Códigos con tratamiento explícito:
 
 ## Pruebas
 
-Vitest 3 (`npm test`), entorno `node`, `src/**/*.test.ts`. **45 pruebas
-unitarias** en 8 ficheros: `order-status.test.ts` (10),
-`auth/schemas.test.ts` (8), `notifications/describe.test.ts` (8),
-`orders/components/order-format.test.ts` (6), `admin/components/admin-format.test.ts` (5),
-`assignments/components/traveler-steps.test.ts` (4), `lib/safe-redirect.test.ts` (3) y
-`lib/dates.test.ts` (1).
+Vitest 3 (`npm test`), entorno `node`, `src/**/*.test.ts`. **173 pruebas
+unitarias** en 23 ficheros (2026-12-11):
+
+| Área | Ficheros (pruebas) |
+|------|--------------------|
+| Estados y formato | `components/status/order-status` (10), `orders/components/order-format` (6), `lib/dates` (1), `lib/safe-redirect` (3) |
+| Comprador | `orders/next-step` (18), `orders/order-prefill` (9) |
+| Viajero | `assignments/earnings` (12), `assignments/sort-available` (5), `assignments/components/traveler-steps` (4), `kyc/claim-notice` (6), `trips/arrival-date` (12), `uploads/limits` (10) |
+| Cuenta | `auth/schemas` (8), `profiles/onboarding` (10), `profiles/kyc-status` (3), `notifications/describe` (8) |
+| Operación | `admin/pagination` (11), `admin/csv` (10), `admin/access` (6), `admin/dashboard-cards` (6), `admin/operator-action` (5), `admin/exports` (3), `admin/components/admin-format` (7) |
 
 No hay pruebas de componentes ni e2e. CI (`.github/workflows/ci.yml`) ejecuta
 `npm run lint`, `npx tsc --noEmit` y `npm test` en cada push a `main` y en cada

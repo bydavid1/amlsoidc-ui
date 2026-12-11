@@ -75,7 +75,7 @@ render. Es el patrón correcto en App Router.
 |-------|----------------|-------|
 | `RequireAuth` | Skeleton mientras `status === "loading"`; redirige a `/login?next=<ruta>` si es anónimo | `(app)/layout.tsx`, `(admin)/admin/layout.tsx` |
 | `RequireRole` | Si falta `BUYER`/`TRAVELER`, muestra una pantalla que **ofrece activar el perfil** en el momento | Espacios de comprar y viajar; `/verificacion` (TRAVELER, desde la fase 2: antes un comprador veía el formulario de KYC y el envío fallaba con `TRAVELER_PROFILE_REQUIRED`) |
-| Rol de equipo (`ADMIN`, `OPS_AGENT`, `SOPORTE_DISPUTAS`, `RIESGO_LEGAL`) | Sin rol de equipo: "Acceso restringido" con enlace de vuelta. Con rol pero sin el de la sección: "Acceso restringido" con las secciones disponibles. `ADMIN` accede a todo | `(admin)/admin/layout.tsx` (`NAV` + `HIDDEN_SECTIONS`) |
+| Rol de equipo (`ADMIN`, `OPS_AGENT`, `SOPORTE_DISPUTAS`, `RIESGO_LEGAL`) | Sin rol de equipo: "Acceso restringido" con enlace de vuelta. Con rol pero sin el de la sección: "Acceso restringido" con las secciones disponibles. `ADMIN` accede a todo | `(admin)/admin/layout.tsx` (`canAccessPath` sobre `ADMIN_SECTIONS` de `features/admin/access.ts`) |
 
 `RequireAuth` preserva el destino en `?next=`, lo cual es correcto — pero conviene
 verificar que el formulario de login lo consuma de verdad al redirigir después de
