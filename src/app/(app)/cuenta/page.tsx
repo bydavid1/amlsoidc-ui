@@ -11,19 +11,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { teamRoleLabel } from "@/features/admin/roles";
 import { useAuth } from "@/features/auth/auth-provider";
 import { ProfileForm } from "@/features/auth/components/profile-form";
-import type { Role } from "@/features/auth/schemas";
+import { roleLabel } from "@/features/auth/roles";
 import { useMyKycCase } from "@/features/kyc/api";
 import { kycStatusDisplay, needsIdentityVerification } from "@/features/profiles/kyc-status";
 import { cn } from "@/lib/utils";
-
-function roleLabel(role: Role): string {
-  if (role === "BUYER") return "Comprador";
-  if (role === "TRAVELER") return "Viajero";
-  return teamRoleLabel(role);
-}
 
 /**
  * Verificación de identidad del viajero (requerida para reclamar el primer

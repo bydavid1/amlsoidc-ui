@@ -25,7 +25,7 @@ import { RequireAuth } from "@/components/layout/require-auth";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { canAccessPath } from "@/features/admin/access";
-import { TEAM_ROLES } from "@/features/admin/roles";
+import { TEAM_ROLES } from "@/features/auth/roles";
 import { useAuth } from "@/features/auth/auth-provider";
 import { cn } from "@/lib/utils";
 

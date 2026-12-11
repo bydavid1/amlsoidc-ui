@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AdminUser, useAdminUsers, useSetTeamRoles } from "@/features/admin/api";
 import { flattenPages } from "@/features/admin/pagination";
-import { TEAM_ROLES, teamRoleLabel } from "@/features/admin/roles";
+import { TEAM_ROLES, teamRoleLabel } from "@/features/auth/roles";
 import { useDebouncedValue } from "@/features/admin/use-debounced-value";
 import { useAuth } from "@/features/auth/auth-provider";
 import { cn } from "@/lib/utils";

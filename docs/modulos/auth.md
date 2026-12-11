@@ -17,6 +17,7 @@ Ficheros: `src/features/auth/**`, `src/app/(auth)/**`.
 | `components/login-form.tsx` | Formulario de login |
 | `components/register-form.tsx` | Formulario de registro: correo, contraseña y documento de identidad (país de emisión, tipo, número) |
 | `schemas.test.ts` | Pruebas unitarias de `registerFormSchema` y `toRegisterInput` |
+| `roles.ts` (+ `.test.ts`) | `TEAM_ROLES`, `teamRoleLabel` y `roleLabel` (cliente y equipo). Antes en `features/admin/roles.ts`; se movió el 2026-12-11 porque también lo usan `/cuenta` y la cabecera |
 | `components/profile-form.tsx` | Nombre + teléfono en un `FormSection` de dos columnas; prop `submitLabel` (en `/onboarding`: «Guardar y continuar»). Guarda con `profilesApi.updateMe` (respuesta parseada con `authUserSchema`) y mapea `VALIDATION_ERROR` a los campos con `mapProfileValidationErrors` (`features/profiles/validation.ts`) |
 
 ## Endpoints que consume

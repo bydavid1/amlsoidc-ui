@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { TEAM_ROLES } from "@/features/admin/roles";
+import { TEAM_ROLES } from "@/features/auth/roles";
 import { useAuth } from "@/features/auth/auth-provider";
 import { useUnreadCount } from "@/features/notifications/api";
 import { cn } from "@/lib/utils";

@@ -199,15 +199,15 @@ Códigos con tratamiento explícito:
 
 ## Pruebas
 
-Vitest 3 (`npm test`), entorno `node`, `src/**/*.test.ts`. **173 pruebas
-unitarias** en 23 ficheros (2026-12-11):
+Vitest 3 (`npm test`), entorno `node`, `src/**/*.test.ts`. **176 pruebas
+unitarias** en 24 ficheros (2026-12-11):
 
 | Área | Ficheros (pruebas) |
 |------|--------------------|
 | Estados y formato | `components/status/order-status` (10), `orders/components/order-format` (6), `lib/dates` (1), `lib/safe-redirect` (3) |
 | Comprador | `orders/next-step` (18), `orders/order-prefill` (9) |
 | Viajero | `assignments/earnings` (12), `assignments/sort-available` (5), `assignments/components/traveler-steps` (4), `kyc/claim-notice` (6), `trips/arrival-date` (12), `uploads/limits` (10) |
-| Cuenta | `auth/schemas` (8), `profiles/onboarding` (10), `profiles/kyc-status` (3), `notifications/describe` (8) |
+| Cuenta | `auth/schemas` (8), `auth/roles` (3), `profiles/onboarding` (10), `profiles/kyc-status` (3), `notifications/describe` (8) |
 | Operación | `admin/pagination` (11), `admin/csv` (10), `admin/access` (6), `admin/dashboard-cards` (6), `admin/operator-action` (5), `admin/exports` (3), `admin/components/admin-format` (7) |
 
 No hay pruebas de componentes ni e2e. CI (`.github/workflows/ci.yml`) ejecuta

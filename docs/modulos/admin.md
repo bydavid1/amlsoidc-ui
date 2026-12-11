@@ -17,7 +17,7 @@ Ficheros: `src/features/admin/**`, `src/app/(admin)/admin/**`.
 | Fichero | Qué es |
 |---------|--------|
 | `api.ts` | Esquemas Zod + llamadas + hooks de todas las áreas de administración, y el helper `adminMutation` (mensajes por código y tratamiento de `409`) |
-| `roles.ts` | `TEAM_ROLES` y etiquetas de los roles de equipo |
+| `operator-action.ts` (+ `.test.ts`) | Acción de Operaciones en un pedido (`operatorAction`, `awaitingBuyerPayment`); la usan la cola y el expediente |
 | `access.ts` | `ADMIN_SECTIONS` (rol por sección), `requiredRoleFor` y `canAccessPath`: única fuente de acceso para la barra lateral, el guard del layout y las tarjetas de Inicio. Con prueba (`access.test.ts`) |
 | `pagination.ts` | Paginación por cursor de las colas: `ADMIN_PAGE_SIZE` (50), `flattenPages`, `headCountLabel` («50+»), `collectPages` (exportaciones con tope de 2000 filas). Con prueba (`pagination.test.ts`) |
 | `csv.ts` | `toCsv(rows, columns)`: RFC 4180, BOM UTF-8, protección contra inyección de fórmulas, decimales con punto; `csvFileName`. Con prueba (`csv.test.ts`) |

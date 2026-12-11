@@ -242,7 +242,7 @@ reutilizar componentes de administración en pantallas de usuario.
 ## 11. Testing
 
 Vitest 3 (`vitest.config.mts`, entorno `node`, `src/**/*.test.ts`). Hoy hay
-173 pruebas unitarias en 23 ficheros (lista en
+176 pruebas unitarias en 24 ficheros (lista en
 `docs/proyecto/01-estado-actual.md` §Pruebas; → R-38 mitigado). La lógica que se quiera probar va en
 módulos sin React (p. ej. `features/kyc/document-types.ts`,
 `features/notifications/describe.ts`).

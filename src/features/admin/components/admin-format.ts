@@ -1,7 +1,6 @@
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { statusLabel, statusTextClass } from "@/components/status/order-status";
-import { teamRoleLabel } from "@/features/admin/roles";
 
 /**
  * Formato común de la consola de operación. Solo presentación: no decide
@@ -82,15 +81,8 @@ export function flowDescription(flowType: string): string | null {
   return FLOW_UI[flowType]?.description ?? null;
 }
 
-const CUSTOMER_ROLE_LABELS: Record<string, string> = {
-  BUYER: "Comprador",
-  TRAVELER: "Viajero",
-};
-
-/** Rol de cliente o de equipo en texto. */
-export function roleLabel(role: string): string {
-  return CUSTOMER_ROLE_LABELS[role] ?? teamRoleLabel(role);
-}
+/** Rol de cliente o de equipo en texto (definido en `features/auth/roles`). */
+export { roleLabel } from "@/features/auth/roles";
 
 /** Nombre visible de una persona: nombre o, si no hay, correo. */
 export function personLabel(firstName: string | null | undefined, email: string): string {
