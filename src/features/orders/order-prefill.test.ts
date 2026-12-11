@@ -4,6 +4,7 @@ import {
   isQuotablePrice,
   parseOrderPrefill,
   parseSizeCategory,
+  recommendedProductHref,
   repeatOrderHref,
 } from "./order-prefill";
 import { createOrderFormSchema } from "./schemas";
@@ -18,6 +19,7 @@ describe("parseOrderPrefill", () => {
       repeat: "1",
     });
     expect(parseOrderPrefill(params)).toEqual({
+      productId: undefined,
       name: "Nintendo Switch OLED",
       url: "https://www.amazon.com/dp/B098RKWHHZ",
       price: 349.99,
@@ -28,6 +30,7 @@ describe("parseOrderPrefill", () => {
 
   it("sin parámetros no preselecciona tamaño ni precio", () => {
     expect(parseOrderPrefill(new URLSearchParams())).toEqual({
+      productId: undefined,
       name: "",
       url: "",
       price: undefined,
@@ -46,6 +49,20 @@ describe("parseOrderPrefill", () => {
   });
 });
 
+describe("recommendedProductHref", () => {
+  it("lleva solo el id del producto recomendado", () => {
+    const href = recommendedProductHref("6f1c2a54-0b7e-4d0e-9a51-3f0f2c1d9e77");
+    const params = new URLSearchParams(href.split("?")[1]);
+    expect(href.startsWith("/comprar/nuevo?")).toBe(true);
+    expect([...params.keys()]).toEqual(["product"]);
+    expect(parseOrderPrefill(params).productId).toBe("6f1c2a54-0b7e-4d0e-9a51-3f0f2c1d9e77");
+  });
+
+  it("ignora un id vacío", () => {
+    expect(parseOrderPrefill(new URLSearchParams({ product: "  " })).productId).toBeUndefined();
+  });
+});
+
 describe("repeatOrderHref", () => {
   it("precarga nombre, enlace, precio y tamaño, y marca la repetición", () => {
     const href = repeatOrderHref({
@@ -57,6 +74,7 @@ describe("repeatOrderHref", () => {
     expect(href.startsWith("/comprar/nuevo?")).toBe(true);
     const parsed = parseOrderPrefill(new URLSearchParams(href.split("?")[1]));
     expect(parsed).toEqual({
+      productId: undefined,
       name: "Audífonos Sony WH-1000XM5",
       url: "https://www.bestbuy.com/site/sony/6505727.p?skuId=6505727&intl=nosplash",
       price: 399.99,

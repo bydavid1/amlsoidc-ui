@@ -44,13 +44,14 @@ por construcción.
 
 `recommended-products.tsx` se muestra en `/comprar` como «Productos recomendados»
 (carrusel con scroll-snap en móvil, rejilla de tres columnas desde `sm`; icono
-por tamaño, sin imagen). «Crear pedido» abre `/comprar/nuevo` con la URL, el
-nombre, el precio y el tamaño precargados. Desde la fase 2 (2026-12-10) el
-formulario preselecciona el `size` recibido, así que el total del resumen coincide
-con el de la vitrina (ver ficha de `orders`).
+por tamaño, sin imagen). «Crear pedido» abre `/comprar/nuevo?product=<id>`
+(`recommendedProductHref`). Desde el 2026-12-11 el formulario carga el producto
+con `useRecommendedProduct(id)` y bloquea nombre, enlace, precio, tamaño y país
+de compra: el comprador solo elige la entrega y la fecha límite (ver ficha de
+`orders`). Antes los datos viajaban por la URL y eran editables.
 
-Conecta con `product-resolver.ts` de `orders`: el producto recomendado ya trae los
-datos, así que se salta la heurística de resolución por URL.
+Con un producto recomendado no se ejecuta `product-resolver.ts` de `orders`: el
+producto ya trae los datos y la heurística los sobrescribía.
 
 ## Deuda
 

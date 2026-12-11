@@ -12,19 +12,8 @@ import {
   sizeLabel,
   storeHost,
 } from "@/features/orders/components/order-format";
-import { useRecommendedProducts, RecommendedProduct } from "../api";
-
-/** "Crear pedido" pre-llena el formulario de nuevo pedido vía query params. */
-function prefillHref(p: RecommendedProduct): string {
-  const params = new URLSearchParams({
-    name: p.name,
-    url: p.productUrl,
-    price: String(p.estimatedPriceAmount),
-    size: p.sizeCategory,
-    ...(p.imageUrl ? { image: p.imageUrl } : {}),
-  });
-  return `/comprar/nuevo?${params.toString()}`;
-}
+import { recommendedProductHref } from "@/features/orders/order-prefill";
+import { useRecommendedProducts } from "../api";
 
 /**
  * En móvil, carrusel horizontal con scroll-snap (la tarjeta siguiente asoma
@@ -83,7 +72,7 @@ export function RecommendedProducts() {
                     </p>
                   </div>
                   <Button asChild variant="secondary" className="w-full">
-                    <Link href={prefillHref(p)} aria-label={`Crear pedido: ${p.name}`}>
+                    <Link href={recommendedProductHref(p.id)} aria-label={`Crear pedido: ${p.name}`}>
                       Crear pedido
                     </Link>
                   </Button>

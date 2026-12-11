@@ -76,7 +76,7 @@ completa y flujo de trabajo en [`.claude/README.md`](.claude/README.md).
 ## Estado de las pruebas
 
 Vitest 3, entorno `node` (`vitest.config.mts`), ficheros `src/**/*.test.ts`:
-176 pruebas en 24 ficheros (lista en `docs/proyecto/01-estado-actual.md` §Pruebas).
+178 pruebas en 24 ficheros (lista en `docs/proyecto/01-estado-actual.md` §Pruebas).
 Solo funciones puras: si la lógica que cambias está en un componente, sácala a un
 módulo sin React para poder probarla.
 

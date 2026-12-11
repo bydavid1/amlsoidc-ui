@@ -98,7 +98,7 @@ Funciones nuevas por usuario. Decisiones y porqué en
 |------|--------|------|
 | `/onboarding` | ✅ | Dos pasos: completar perfil (nombre + teléfono) y seleccionar uno o los dos perfiles; los activos aparecen marcados. Vuelve a `next` |
 | `/comprar` | ✅ | Lista de pedidos con filtro por estado (incluye `EXPIRED`) y paginación infinita real |
-| `/comprar/nuevo` | ✅ | Formulario en 3 pasos con resolución de producto por URL, catálogo recomendado y tamaño obligatorio: tres tarjetas con el total estimado de cada tamaño. Precarga los datos de «Repetir pedido» con aviso de verificar el precio |
+| `/comprar/nuevo` | ✅ | Formulario en 3 pasos con resolución de producto por URL y tamaño obligatorio: tres tarjetas con el total estimado de cada tamaño. Con `?product=<id>` (producto recomendado) los datos del producto salen del catálogo y no son editables; solo se eligen la entrega y la fecha límite (2026-12-11). Precarga los datos de «Repetir pedido» con aviso de verificar el precio |
 | `/comprar/[orderId]` | ✅ | Detalle con «Siguiente paso» (acción y texto por estado y flujo), resumen en tres líneas, stepper, timeline, viajero (sin contacto ni dirección), estado del pago o del reembolso y «Repetir pedido» en pedidos terminados |
 | `/comprar/[orderId]/pago-sandbox` | ✅ | Checkout simulado sobre `sandbox-confirm` autenticado (R-01) |
 | `/viajar` | ✅ | Lista de viajes con paginación infinita real y aviso de verificación de identidad antes del primer reclamo |
@@ -199,13 +199,13 @@ Códigos con tratamiento explícito:
 
 ## Pruebas
 
-Vitest 3 (`npm test`), entorno `node`, `src/**/*.test.ts`. **176 pruebas
+Vitest 3 (`npm test`), entorno `node`, `src/**/*.test.ts`. **178 pruebas
 unitarias** en 24 ficheros (2026-12-11):
 
 | Área | Ficheros (pruebas) |
 |------|--------------------|
 | Estados y formato | `components/status/order-status` (10), `orders/components/order-format` (6), `lib/dates` (1), `lib/safe-redirect` (3) |
-| Comprador | `orders/next-step` (18), `orders/order-prefill` (9) |
+| Comprador | `orders/next-step` (18), `orders/order-prefill` (11) |
 | Viajero | `assignments/earnings` (12), `assignments/sort-available` (5), `assignments/components/traveler-steps` (4), `kyc/claim-notice` (6), `trips/arrival-date` (12), `uploads/limits` (10) |
 | Cuenta | `auth/schemas` (8), `auth/roles` (3), `profiles/onboarding` (10), `profiles/kyc-status` (3), `notifications/describe` (8) |
 | Operación | `admin/pagination` (11), `admin/csv` (10), `admin/access` (6), `admin/dashboard-cards` (6), `admin/operator-action` (5), `admin/exports` (3), `admin/components/admin-format` (7) |

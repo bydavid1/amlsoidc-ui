@@ -1,18 +1,19 @@
 import type { SizeCategory } from "./schemas";
 
 /**
- * Parámetros de URL de `/comprar/nuevo`: los usan los productos recomendados
- * y «Repetir pedido». Funciones puras, sin React.
+ * Parámetros de URL de `/comprar/nuevo`. Funciones puras, sin React.
  *
  * | Parámetro | Campo |
  * |-----------|-------|
+ * | `product` | Id de un producto recomendado: los datos salen del catálogo y no son editables |
  * | `name`    | Nombre del producto |
  * | `url`     | Enlace del producto |
  * | `price`   | Precio del producto (USD, > 0) |
  * | `size`    | `SMALL` · `MEDIUM` · `LARGE`; sin él no se preselecciona tamaño |
  * | `repeat`  | `1` si viene de «Repetir pedido» (muestra el aviso de verificar precio) |
  *
- * `image` lo envía la vitrina, pero el formulario no lo usa.
+ * Con `product`, el resto de parámetros se ignora: un producto recomendado no
+ * se precarga desde la URL, para que no se pueda alterar editándola.
  */
 
 export const SIZE_CATEGORIES: readonly SizeCategory[] = ["SMALL", "MEDIUM", "LARGE"];
@@ -38,6 +39,8 @@ export function parseSizeCategory(value: string | null | undefined): SizeCategor
 }
 
 export interface OrderPrefill {
+  /** Id de producto recomendado; con él, el formulario bloquea los datos del producto. */
+  productId: string | undefined;
   name: string;
   url: string;
   price: number | undefined;
@@ -48,13 +51,20 @@ export interface OrderPrefill {
 export function parseOrderPrefill(params: { get(key: string): string | null }): OrderPrefill {
   const rawPrice = params.get("price");
   const price = rawPrice !== null && rawPrice.trim() !== "" ? Number(rawPrice) : Number.NaN;
+  const productId = params.get("product")?.trim();
   return {
+    productId: productId ? productId : undefined,
     name: params.get("name") ?? "",
     url: params.get("url") ?? "",
     price: Number.isFinite(price) && price > 0 ? price : undefined,
     size: parseSizeCategory(params.get("size")),
     repeat: params.get("repeat") === "1",
   };
+}
+
+/** Enlace de «Crear pedido» de un producto recomendado: solo el id. */
+export function recommendedProductHref(productId: string): string {
+  return `/comprar/nuevo?${new URLSearchParams({ product: productId }).toString()}`;
 }
 
 /** Enlace de «Repetir pedido»: nombre, enlace, precio y tamaño del pedido original. */

@@ -11,6 +11,7 @@ import {
   PackageCheck,
   Route,
   ShoppingCart,
+  Store,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -18,6 +19,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { DetailItem, DetailList } from "@/components/data/detail-list";
+import { EmptyState } from "@/components/feedback/empty-state";
+import { ErrorState } from "@/components/feedback/error-state";
 import { IconTile } from "@/components/feedback/icon-tile";
 import { FormActions, FormSection } from "@/components/layout/form-section";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -39,12 +42,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { RecommendedProduct, useRecommendedProduct } from "@/features/catalog/api";
 import { useCities, useCorridors } from "@/features/geography/api";
 import { ApiError } from "@/lib/api/types";
 import { formatDay } from "@/lib/dates";
 import { ordersApi } from "../api";
 import { useSizeQuotes } from "../hooks";
-import { isQuotablePrice, parseOrderPrefill } from "../order-prefill";
+import { isQuotablePrice, OrderPrefill, parseOrderPrefill } from "../order-prefill";
 import { CreateOrderFormValues, createOrderFormSchema } from "../schemas";
 import { productResolver } from "../product-resolver";
 import { FormSteps } from "./form-steps";
@@ -101,14 +106,75 @@ function dateFromToday(days: number): string {
   return toDateInputValue(date);
 }
 
+const INVALID_RECOMMENDED_PRODUCT = "Datos del producto recomendado no válidos. Usa otro producto.";
+
+/**
+ * Con `?product=<id>` el pedido se crea desde un producto recomendado: los datos
+ * del producto salen del catálogo (no de la URL) y no son editables. Solo se
+ * eligen la entrega y la fecha límite.
+ */
 export function CreateOrderForm() {
+  const searchParams = useSearchParams();
+  // product, name, url, price, size y repeat: ver order-prefill.ts
+  const prefill = parseOrderPrefill(searchParams);
+  const recommended = useRecommendedProduct(prefill.productId);
+
+  // `key`: al pasar de un producto al formulario libre, el formulario se monta de nuevo.
+  if (!prefill.productId) return <OrderForm key="manual" prefill={prefill} product={null} />;
+
+  if (recommended.isPending) {
+    return (
+      <div aria-busy aria-label="Cargando" className="space-y-6">
+        <Skeleton className="h-10 rounded-full" />
+        <Skeleton className="h-[320px] rounded-[24px]" />
+      </div>
+    );
+  }
+
+  if (recommended.isError) {
+    return (
+      <ErrorState
+        title="No se pudo cargar el producto recomendado"
+        error={recommended.error}
+        onRetry={() => void recommended.refetch()}
+      />
+    );
+  }
+
+  if (!recommended.data) {
+    return (
+      <EmptyState
+        title="Producto no disponible"
+        description="El producto recomendado ya no está en el catálogo."
+        action={
+          <>
+            <Button asChild variant="secondary">
+              <Link href="/comprar">Volver a pedidos</Link>
+            </Button>
+            <Button asChild>
+              <Link href="/comprar/nuevo">Crear pedido con enlace</Link>
+            </Button>
+          </>
+        }
+      />
+    );
+  }
+
+  return <OrderForm key={recommended.data.id} prefill={prefill} product={recommended.data} />;
+}
+
+function OrderForm({
+  prefill,
+  product,
+}: {
+  prefill: OrderPrefill;
+  /** Producto recomendado: bloquea nombre, enlace, precio, tamaño y país de compra. */
+  product: RecommendedProduct | null;
+}) {
   const router = useRouter();
   const corridors = useCorridors();
 
-  const searchParams = useSearchParams();
-  // name, url, price, size y repeat: ver order-prefill.ts
-  const prefill = parseOrderPrefill(searchParams);
-  const prefillPrice = prefill.price;
+  const prefillPrice = product ? product.estimatedPriceAmount : prefill.price;
   const sizeLabelId = useId();
 
   const [manualOriginCountryId, setManualOriginCountryId] = useState("");
@@ -120,26 +186,44 @@ export function CreateOrderForm() {
 
   const form = useForm<CreateOrderFormValues>({
     resolver: zodResolver(createOrderFormSchema),
-    defaultValues: {
-      destinationCountryId: "",
-      destinationCityId: "",
-      productName: prefill.name,
-      productUrl: prefill.url,
-      ...(typeof prefillPrice === "number" ? { estimatedPriceAmount: prefillPrice } : {}),
-      // sin `size` válido en la URL no se preselecciona: el comprador lo elige
-      ...(prefill.size ? { sizeCategory: prefill.size } : {}),
-      neededBy: "",
-    },
+    defaultValues: product
+      ? {
+          destinationCountryId: "",
+          destinationCityId: "",
+          productName: product.name,
+          productUrl: product.productUrl,
+          estimatedPriceAmount: product.estimatedPriceAmount,
+          sizeCategory: product.sizeCategory,
+          neededBy: "",
+        }
+      : {
+          destinationCountryId: "",
+          destinationCityId: "",
+          productName: prefill.name,
+          productUrl: prefill.url,
+          ...(typeof prefillPrice === "number" ? { estimatedPriceAmount: prefillPrice } : {}),
+          // sin `size` válido en la URL no se preselecciona: el comprador lo elige
+          ...(prefill.size ? { sizeCategory: prefill.size } : {}),
+          neededBy: "",
+        },
   });
 
   const corridorRows = useMemo(() => corridors.data ?? [], [corridors.data]);
+  const productOriginId = product?.originCountryId ?? null;
+  // País de compra fijado por el producto recomendado (`null` si no tiene ruta habilitada).
+  const productOrigin = useMemo(() => {
+    if (!productOriginId) return null;
+    return corridorRows.find((corridor) => corridor.origin.id === productOriginId)?.origin ?? null;
+  }, [corridorRows, productOriginId]);
   const destinationCountries = useMemo(() => {
     const byId = new Map<string, (typeof corridorRows)[number]["destination"]>();
     for (const corridor of corridorRows) {
+      // con producto recomendado, solo los destinos con ruta desde su país de compra
+      if (productOriginId && corridor.origin.id !== productOriginId) continue;
       byId.set(corridor.destination.id, corridor.destination);
     }
     return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [corridorRows]);
+  }, [corridorRows, productOriginId]);
 
   const destinationCountryId =
     useWatch({ control: form.control, name: "destinationCountryId" }) || null;
@@ -180,7 +264,8 @@ export function CreateOrderForm() {
         prefillName: productName,
         prefillPrice,
       }),
-    enabled: !!parsedProductUrl,
+    // Un producto recomendado ya trae sus datos: la heurística no debe sobrescribirlos.
+    enabled: !!parsedProductUrl && !product,
     staleTime: 60_000,
   });
 
@@ -200,12 +285,15 @@ export function CreateOrderForm() {
     !!resolvedProduct?.purchaseCountryIso2 && resolvedProduct.confidence === "high";
 
   const selectedOrigin = useMemo(() => {
+    if (product) return productOrigin;
     if (detectedOrigin) return detectedOrigin;
     if (!manualOriginCountryId) return null;
     return (
       originOptionsForDestination.find((origin) => origin.id === manualOriginCountryId) ?? null
     );
-  }, [detectedOrigin, manualOriginCountryId, originOptionsForDestination]);
+  }, [detectedOrigin, manualOriginCountryId, originOptionsForDestination, product, productOrigin]);
+  // País de compra que el comprador no elige: el del producto recomendado o el detectado en el enlace.
+  const fixedOrigin = product ? productOrigin : detectedOrigin;
 
   const corridorAvailable =
     !!selectedOrigin &&
@@ -365,6 +453,21 @@ export function CreateOrderForm() {
   }
 
   async function goToNextStep() {
+    if (step === 0 && product) {
+      const valid = await form.trigger([
+        "productUrl",
+        "productName",
+        "estimatedPriceAmount",
+        "sizeCategory",
+      ]);
+      if (!valid) {
+        toast.error(INVALID_RECOMMENDED_PRODUCT);
+        return;
+      }
+      setStep(1);
+      return;
+    }
+
     if (step === 0) {
       if (urlState === "analyzing") {
         toast.info("Análisis del enlace en curso.");
@@ -410,7 +513,11 @@ export function CreateOrderForm() {
       const valid = await form.trigger(["destinationCountryId", "destinationCityId", "neededBy"]);
       if (!valid) return;
       if (!selectedOrigin) {
-        toast.error("Selecciona el país de compra.");
+        toast.error(
+          product
+            ? "Ruta no habilitada para el país de compra del producto."
+            : "Selecciona el país de compra.",
+        );
         return;
       }
       if (!corridorAvailable) {
@@ -445,16 +552,29 @@ export function CreateOrderForm() {
       return;
     }
 
+    // Producto recomendado: los datos del producto salen del catálogo, no del estado del formulario.
+    const productFields = product
+      ? {
+          productName: product.name,
+          productUrl: product.productUrl,
+          estimatedPriceAmount: product.estimatedPriceAmount,
+          estimatedPriceCurrency: product.estimatedPriceCurrency,
+          sizeCategory: product.sizeCategory,
+        }
+      : {
+          productName: values.productName,
+          productUrl: values.productUrl,
+          estimatedPriceAmount: values.estimatedPriceAmount,
+          estimatedPriceCurrency: "USD",
+          sizeCategory: values.sizeCategory,
+        };
+
     try {
       const order = await ordersApi.create({
         originCountryId,
         destinationCountryId: values.destinationCountryId,
         destinationCityId: values.destinationCityId,
-        productName: values.productName,
-        productUrl: values.productUrl,
-        estimatedPriceAmount: values.estimatedPriceAmount,
-        estimatedPriceCurrency: "USD",
-        sizeCategory: values.sizeCategory,
+        ...productFields,
         neededBy: values.neededBy ? new Date(values.neededBy).toISOString() : undefined,
       });
       toast.success("Pedido creado. Disponible para los viajeros de la ruta.");
@@ -482,15 +602,24 @@ export function CreateOrderForm() {
           case "VALIDATION_ERROR": {
             // El error se muestra en el paso donde está el campo.
             let firstStep: FormStep | null = null;
+            let productInvalid = false;
             for (const d of error.validationDetails) {
               const field = VALIDATION_FIELD_MAP[d.field];
               if (!field) continue;
+              // con producto recomendado, los campos del producto no se muestran como editables
+              if (product && !STEP_1_FIELDS.has(field)) {
+                productInvalid = true;
+                continue;
+              }
               form.setError(field, { message: d.errors.join(". ") || "Valor no válido." });
               const fieldStep: FormStep = STEP_1_FIELDS.has(field) ? 1 : 0;
               firstStep = firstStep === null ? fieldStep : (Math.min(firstStep, fieldStep) as FormStep);
             }
+            if (productInvalid) toast.error(INVALID_RECOMMENDED_PRODUCT);
             if (firstStep === null) {
-              toast.error("Datos del pedido no válidos. Revisa los pasos anteriores.");
+              if (!productInvalid) {
+                toast.error("Datos del pedido no válidos. Revisa los pasos anteriores.");
+              }
             } else {
               setStep(firstStep);
             }
@@ -507,7 +636,64 @@ export function CreateOrderForm() {
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         <FormSteps steps={FORM_STEPS} current={step} />
 
-        {step === 0 && (
+        {step === 0 && product && (
+          <FormSection
+            title="Producto"
+            icon={ShoppingCart}
+            description="Producto recomendado. Los datos del producto no se pueden modificar."
+          >
+            <div className="rounded-[16px] border border-hairline bg-surface-soft p-4 sm:col-span-2 sm:p-5">
+              <div className="flex items-start gap-3">
+                <IconTile icon={Store} size="sm" />
+                <div className="min-w-0 space-y-0.5">
+                  <p className="caption-strong text-body-text">Producto recomendado</p>
+                  <p className="title-sm text-ink">{product.name}</p>
+                  <a
+                    href={product.productUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="body-sm font-medium break-all text-primary hover:underline"
+                  >
+                    {productHost ?? product.productUrl}
+                  </a>
+                </div>
+              </div>
+              <DetailList className="mt-3 -mb-3">
+                <DetailItem label="Precio del producto">
+                  <span className="number-display">
+                    {formatMoney(product.estimatedPriceAmount, product.estimatedPriceCurrency)}
+                  </span>
+                </DetailItem>
+                <DetailItem label="Tamaño del paquete">
+                  <span className="inline-flex items-center gap-2">
+                    <SizeIcon size={product.sizeCategory} className="size-4 text-body-text" />
+                    {sizeLabel(product.sizeCategory)}
+                  </span>
+                </DetailItem>
+                <DetailItem label="País de compra">
+                  {productOrigin?.name ?? (corridors.isLoading ? "…" : "Sin ruta habilitada")}
+                </DetailItem>
+                <DetailItem label="Total estimado">
+                  <span className="number-display">
+                    {formatMoney(
+                      estimatedTotal ?? product.estimatedTotalAmount,
+                      product.estimatedPriceCurrency,
+                    )}
+                  </span>
+                </DetailItem>
+              </DetailList>
+            </div>
+            <div className="sm:col-span-2">
+              <Button asChild variant="secondary">
+                <Link href="/comprar/nuevo" replace>
+                  Usar otro producto
+                </Link>
+              </Button>
+            </div>
+          </FormSection>
+        )}
+
+        {step === 0 && !product && (
           <FormSection
             title="Producto"
             icon={ShoppingCart}
@@ -758,7 +944,7 @@ export function CreateOrderForm() {
               )}
             />
 
-            {destinationCountryId && !detectedOrigin && (
+            {destinationCountryId && !fixedOrigin && !product && (
               <FormItem>
                 <FormLabel>País de compra</FormLabel>
                 <Select
@@ -783,17 +969,21 @@ export function CreateOrderForm() {
               </FormItem>
             )}
 
-            {detectedOrigin && destinationCountry && (
+            {fixedOrigin && destinationCountry && (
               <div className="flex items-start gap-3 rounded-[16px] border border-hairline bg-surface-soft p-4 sm:col-span-2">
                 <IconTile icon={Route} size="sm" />
                 <div className="min-w-0 space-y-0.5">
                   <p className="caption-strong text-body-text">Ruta</p>
                   <p className="flex flex-wrap items-center gap-x-2 title-sm text-ink">
-                    {detectedOrigin.name}
+                    {fixedOrigin.name}
                     <ArrowRight aria-label="hacia" className="size-4 text-body-text" />
                     {destinationCountry.name}
                   </p>
-                  <p className="caption text-body-text">País de compra obtenido del enlace.</p>
+                  <p className="caption text-body-text">
+                    {product
+                      ? "País de compra del producto recomendado."
+                      : "País de compra obtenido del enlace."}
+                  </p>
                 </div>
               </div>
             )}

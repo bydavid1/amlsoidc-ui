@@ -98,10 +98,35 @@ vitrina: se cobraba mal y el viajero juzgaba «si cabe» con un dato falso. Ahor
 
 | Parámetro | Uso |
 |-----------|-----|
+| `product` | Id de un producto recomendado (`recommendedProductHref`). Con él se ignora el resto |
 | `name`, `url`, `price` | Nombre, enlace y precio (> 0) |
 | `size` | `SMALL` · `MEDIUM` · `LARGE` (nuevo) |
 | `repeat=1` | Viene de «Repetir pedido»: aviso «Datos copiados del pedido anterior» |
-| `image` | Lo envía la vitrina; no se usa |
+
+### Pedido desde un producto recomendado (2026-12-11)
+
+Antes, la vitrina pasaba nombre, enlace, precio y tamaño por la URL y el
+formulario los dejaba editables: el comprador podía cambiar el enlace o el
+nombre y crear un pedido que ya no correspondía al producto recomendado.
+
+Ahora la vitrina envía solo `?product=<id>` y `CreateOrderForm`:
+
+- Carga el producto con `useRecommendedProduct(id)` (misma consulta que la
+  vitrina). Sin el producto en la lista (desactivado o id desconocido) muestra
+  «Producto no disponible» con «Crear pedido con enlace»; si la consulta falla,
+  `ErrorState` con reintento.
+- En el paso «Producto» muestra el producto en solo lectura (nombre, enlace,
+  precio, tamaño, país de compra y total estimado) con «Usar otro producto», que
+  abre el formulario vacío.
+- Fija el país de compra al `originCountryId` del producto y limita los países
+  de entrega a los que tienen ruta desde él.
+- No ejecuta `product-resolver.ts`: la heurística sobrescribía nombre y precio.
+- Envía a `POST /orders` los datos del catálogo, no los del estado del
+  formulario, incluida la moneda del producto.
+
+La API sigue aceptando cualquier dato en `POST /orders`: un comprador puede crear
+un pedido libre con el enlace que quiera, así que el bloqueo es de la UI. El
+pedido no guarda de qué producto recomendado salió.
 
 ## Detalle del pedido (fase 2, 2026-12-10)
 
